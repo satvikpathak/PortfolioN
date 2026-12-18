@@ -339,23 +339,28 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   let dx = 0;
   let dy = 0;
   let spot = 0;
+  // set when the pointer leaves or a finger lifts: the next contact starts a new stroke instead of a jump from here
+  let fresh = false;
   const onMove = (e: PointerEvent) => {
-    if (px >= 0) {
+    if (px >= 0 && !fresh) {
       dx += e.clientX - px;
       dy += e.clientY - py;
       spot = Math.min(1, spot + Math.hypot(e.clientX - px, e.clientY - py) / 120);
     }
+    fresh = false;
     px = e.clientX;
     py = e.clientY;
     mx = px / window.innerWidth - 0.5;
     my = py / window.innerHeight - 0.5;
   };
   const onDown = (e: PointerEvent) => {
+    fresh = false;
     px = e.clientX;
     py = e.clientY;
   };
+  // the last position stays, so motion not yet drawn still lands and the no-fluid spot fades where it was
   const onOut = (e: PointerEvent) => {
-    if (!e.relatedTarget) px = py = -1;
+    if (!e.relatedTarget) fresh = true;
   };
   window.addEventListener("pointermove", onMove, { passive: true });
   window.addEventListener("pointerdown", onDown, { passive: true });
@@ -472,7 +477,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   const loop = (now: number) => {
     const t = (now - t0) / 1000;
     const raw = (now - last) / 1000;
-    const dt = Math.min(1 / 30, raw);
+    // advection is semi-Lagrangian, so it stays stable with a long step; the cap only bounds a stall
+    const dt = Math.min(1 / 15, raw);
     // easing and fading use the real elapsed time (bounded); only the fluid's advection step is capped
     const wall = Math.min(raw, 0.25);
     last = now;
