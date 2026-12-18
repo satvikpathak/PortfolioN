@@ -1,11 +1,11 @@
 /**
- * Response headers for every path, read by next.config.ts and checked by scripts/check-headers.mjs.
+ * Response headers, read by next.config.ts and checked by scripts/check-headers.mjs.
  *
- * The page is prerendered (static), so a per-request nonce is not possible without making it dynamic. Instead the CSP
- * allows each inline script by its SHA-256 hash: `npm run build` (scripts/build.mjs) builds once, hashes every inline
- * script in the prerendered HTML, then builds again with the same build id, so the HTML and the hashes match exactly.
- * A build that was not made that way (a bare `next build`) gets `'unsafe-inline'` for scripts instead, so it still
- * works; check-headers fails on that.
+ * Scripts: 'self' plus 'unsafe-inline'. The page is static, so a per-request nonce would make it dynamic, and
+ * hashes do not hold on Vercel: the HTML it serves splits Next's inline RSC scripts differently from the build
+ * output (PR #19 shipped hashes and 12 of 16 inline scripts were blocked; reverted in #20). The page takes no
+ * user input, so the rest of the policy carries the weight: no eval, no other script origins, no plugins,
+ * base-uri and form-action locked, connections and frames limited to exact origins, framing denied.
  */
 
 import { projects } from "../data/site";
@@ -46,16 +46,12 @@ export const PERMISSIONS_POLICY = [
   .map((f) => `${f}=()`)
   .join(", ");
 
-const HASH = /^sha256-[A-Za-z0-9+/]{43}=$/;
-
-/** The page CSP. `scriptHashes` are `sha256-…` values; with none, inline scripts are allowed by `'unsafe-inline'`. */
-export function pageCsp(scriptHashes: string[]): string {
-  const bad = scriptHashes.filter((h) => !HASH.test(h));
-  if (bad.length) throw new Error(`Bad CSP hash: ${bad[0]}`);
-  const inline = scriptHashes.length ? [...new Set(scriptHashes)].sort().map((h) => `'${h}'`) : ["'unsafe-inline'"];
+/** The page CSP. */
+export function pageCsp(): string {
   return [
     "default-src 'self'",
-    `script-src 'self' ${inline.join(" ")}`,
+    // Next's inline bootstrap and RSC payload scripts, the intro and theme scripts in layout.tsx (see the top comment)
+    "script-src 'self' 'unsafe-inline'",
     // React writes style="" attributes into the server HTML; a style hash or nonce cannot cover attributes.
     "style-src 'self' 'unsafe-inline'",
     // blob: for the film grain tile (Noise), data: for small inline images
@@ -89,12 +85,12 @@ export const BASE_HEADERS: Header[] = [
  * don't carry it: it would add that much to every one of the ~20 responses of a first visit.
  * `csp: false` leaves the CSP out (next dev, which needs eval and a websocket).
  */
-export function pageHeaders(opts: { csp: false } | { csp: true; scriptHashes: string[] }): Header[] {
+export function pageHeaders(opts: { csp: boolean }): Header[] {
   const out: Header[] = [
     { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
     { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   ];
-  if (opts.csp) out.unshift({ key: "Content-Security-Policy", value: pageCsp(opts.scriptHashes) });
+  if (opts.csp) out.unshift({ key: "Content-Security-Policy", value: pageCsp() });
   return out;
 }
 

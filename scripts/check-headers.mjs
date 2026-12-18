@@ -4,7 +4,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { inlineScriptHashes } from "./csp-hashes.mjs";
 
 const root = process.cwd();
 const QA = { "x-pf-qa": "1" };
@@ -47,12 +46,10 @@ function checkPage(label, res, frameOrigins) {
   const d = parseCsp(csp || "");
   const script = d.get("script-src") || [];
   check(script.includes("'self'") && !(d.get("script-src-elem") || d.get("script-src-attr")), `${label} script-src 'self' (no -elem/-attr overrides)`);
-  for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "*", "data:", "http:", "https:"])
+  for (const bad of ["'unsafe-eval'", "'wasm-unsafe-eval'", "*", "data:", "blob:", "http:", "https:"])
     check(!script.includes(bad), `${label} script-src has no ${bad}`, script.includes(bad) ? script.join(" ").slice(0, 120) : "");
-  const extra = script.filter((t) => t !== "'self'" && !/^'sha256-[A-Za-z0-9+/]{43}='$/.test(t));
-  check(extra.length === 0, `${label} script-src is only 'self' and hashes`, extra.join(" "));
-  const missing = [...inlineScriptHashes(res.body)].filter((x) => !script.includes(`'${x}'`));
-  check(missing.length === 0, `${label} every inline script is allowed by hash`, missing.length ? `${missing.length} missing` : "");
+  // exactly 'self' 'unsafe-inline' (see src/lib/security-headers.ts): no other script origin can sneak in
+  check(script.join(" ") === "'self' 'unsafe-inline'", `${label} script-src is exactly 'self' 'unsafe-inline'`, script.join(" "));
   const eq = (k, want) => {
     const got = (d.get(k) || []).join(" ");
     check(got === want, `${label} ${k} ${want}`, got === want ? "" : `got "${got}"`);
@@ -110,8 +107,16 @@ async function run(base) {
     check(r.status === 200 && age >= 86400, `${media} cached for at least a day`, `${r.status} ${cc}`);
     fileHeaders(media, r);
   }
-  const img = await get(base, `/_next/image?url=${encodeURIComponent(media || "/icon.jpg")}&w=640&q=75`);
-  check(!(img.status === 200 && /^image\//.test(img.headers.get("content-type") || "")), "/_next/image optimizer is off", `${img.status} ${img.headers.get("content-type")}`);
+  // a real image (a video URL gives 400 whatever the setting). On Vercel the platform optimizer ignores
+  // images.unoptimized, so vercel.json answers 404 for /_next/image; next start answers 400 on its own.
+  const remote = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base);
+  const imagePaths = ["/icon.jpg", "/projects/thumbs/crimefloor.webp"].map((src) => `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
+  for (const p of [...imagePaths, "/_next/image/x"]) {
+    const img = await get(base, p);
+    const transformed = img.status === 200 && /^image\//.test(img.headers.get("content-type") || "");
+    check(!transformed, `${p} does not transform`, `${img.status} ${img.headers.get("content-type")}`);
+    if (remote) check(img.status === 404, `${p} answers 404 on the deployed site`, String(img.status));
+  }
   for (const p of ["/robots.txt", "/sitemap.xml"]) {
     const r = await get(base, p);
     check(r.status === 200, `${p} answers 200`, String(r.status));
