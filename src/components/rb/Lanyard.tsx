@@ -1018,6 +1018,9 @@ const Lanyard = ({
     let dprCap = 2;
     let slow = 0;
     let smooth = 0;
+    // one try at a higher ratio after a drop; if that drops again, stay down (no up-down cycling on borderline devices)
+    let raised = false;
+    let stayDown = false;
     // wall-clock seconds: the rest fallbacks must not stretch when frames are slow (dt is capped)
     let settleUntil = 0;
     let swayWall = performance.now() / 1000 + 8;
@@ -1027,6 +1030,7 @@ const Lanyard = ({
     let hitsClip = '';
     // under the header at rest; off while held, and on again once the card has swung back below the header
     let masked = true;
+    let freeSince = 0;
     let under = 0;
     const corner = new THREE.Vector3();
     const scene = new THREE.Scene();
@@ -1415,8 +1419,16 @@ const Lanyard = ({
       // the header always takes the pointer over its own band
       const band = under ? `inset(${Math.round(under)}px 0 0 0)` : '';
       if (hits && band !== hitsClip) hits.style.clipPath = hitsClip = band;
-      if (sim.grab) masked = false;
-      else if (!masked && top > under) masked = true;
+      // let go: not cut while it swings back from the nav, but cut again once it is below the nav or has had time
+      // to settle (a card left resting under the nav must not draw over the nav text)
+      if (sim.grab) {
+        masked = false;
+        freeSince = 0;
+      } else if (!masked) {
+        const t = performance.now();
+        if (!freeSince) freeSince = t;
+        if (top > under || t - freeSince > 2000) masked = true;
+      }
       const mask = masked && under ? `linear-gradient(to bottom, transparent ${Math.round(under * 0.7)}px, #000 ${Math.round(under)}px)` : '';
       if (mask !== layerMask) {
         layerMask = mask;
@@ -1484,11 +1496,13 @@ const Lanyard = ({
       slow = gap > 40 ? slow + 1 : Math.max(0, slow - 2);
       smooth = gap < 24 ? smooth + 1 : 0;
       if (slow > 75 && dprCap > 1) {
+        if (raised) stayDown = true;
         dprCap = dprCap > 1.5 ? 1.5 : 1;
         slow = 0;
         smooth = 0;
         resize();
-      } else if (smooth > 600 && dprCap < 2) {
+      } else if (smooth > 600 && dprCap < 2 && !stayDown) {
+        raised = true;
         dprCap = dprCap < 1.5 ? 1.5 : 2;
         smooth = 0;
         resize();

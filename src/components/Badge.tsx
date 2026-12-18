@@ -143,13 +143,11 @@ export default function Badge() {
   useEffect(() => {
     // wait for the whole first screen: starting WebGL mid-build would cost the last line its frames
     const screen = ref.current?.closest<HTMLElement>("header, section") ?? ref.current?.closest<HTMLElement>("[data-build]");
-    const check = () => {
-      if (screen?.matches(".bp-wait") || screen?.querySelector(".bp-wait")) return false;
-      setBuilt(true);
-      return true;
-    };
-    if (!screen || check()) return;
-    const mo = new MutationObserver(() => check() && mo.disconnect());
+    // a replay puts the blocks back to wireframes: the card goes with them and comes back once they are built
+    const check = () => setBuilt(!(screen?.matches(".bp-wait") || screen?.querySelector(".bp-wait")));
+    check();
+    if (!screen) return;
+    const mo = new MutationObserver(check);
     mo.observe(screen, { attributes: true, attributeFilter: ["class"], subtree: true });
     return () => mo.disconnect();
   }, []);
