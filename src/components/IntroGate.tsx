@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { introStrip } from "@/data/site";
+import { intro } from "@/data/site";
 import { startLiquid, type Liquid } from "./liquid";
 
 const KEY = "sp-intro";
@@ -34,9 +34,10 @@ export default function IntroGate() {
     const finish = () => {
       const html = document.documentElement;
       html.setAttribute("data-intro", "leaving");
-      const main = document.getElementById("main");
-      if (main) main.inert = false;
+      document.getElementById("main")?.removeAttribute("aria-hidden");
       markReady();
+      // hand keyboard and screen-reader focus to the page itself
+      document.getElementById("hero-h")?.focus({ preventScroll: true });
       window.setTimeout(() => {
         html.setAttribute("data-intro", "done");
         liquidRef.current?.destroy();
@@ -65,16 +66,27 @@ export default function IntroGate() {
         .then(() => {
         // the visitor may already have entered while the font loaded
         if (cancelled || leaving.current) return;
-        const liquid = startLiquid(canvas, "SP", font);
+        const liquid = startLiquid(canvas, "SP", font, () => {
+          // release its listeners too, then show the still mark
+          liquidRef.current?.destroy();
+          liquidRef.current = null;
+          showStill();
+        });
         if (liquid) liquidRef.current = liquid;
         else showStill();
       });
     }
-    const main = document.getElementById("main");
-    if (main) main.inert = true;
+    // Hidden from screen readers while the intro is up; still in the DOM for crawlers and no-JS readers.
+    document.getElementById("main")?.setAttribute("aria-hidden", "true");
     buttonRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (html.getAttribute("data-intro") !== "show") return;
+      // the page stays in the DOM underneath (crawlers read it); keep Tab on the one control while the intro is up
+      if (e.key === "Tab") {
+        e.preventDefault();
+        buttonRef.current?.focus();
+        return;
+      }
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
         enter();
@@ -90,18 +102,23 @@ export default function IntroGate() {
   }, [enter]);
 
   return (
-    <div id="intro" ref={rootRef} role="dialog" aria-label="Welcome" onClick={enter}>
+    <div id="intro" ref={rootRef} role="dialog" aria-modal="true" aria-label="Welcome" onClick={enter}>
       <canvas ref={canvasRef} className="intro-gl" aria-hidden="true" />
       <div className="intro-still" aria-hidden="true">
         SP
       </div>
-      <div className="intro-strip" aria-hidden="true">
-        {introStrip.map((w, i) => (
-          <span key={i}>{w}</span>
-        ))}
-      </div>
+      <p className="intro-c intro-tl" aria-hidden="true">
+        {intro.name}
+      </p>
+      <p className="intro-c intro-tr" aria-hidden="true">
+        {intro.index}
+      </p>
+      <p className="intro-c intro-bl" aria-hidden="true">
+        {intro.tagline}
+      </p>
       <button ref={buttonRef} type="button" className="intro-enter" onClick={(e) => (e.stopPropagation(), enter())}>
-        <span>Click to enter</span>
+        <span className="intro-go">Enter</span>
+        <small>or press Enter</small>
       </button>
     </div>
   );

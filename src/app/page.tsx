@@ -11,19 +11,33 @@ export default function HomePage() {
       <Cursor />
       <div id="main">
         <nav className="nav" aria-label="Sections">
-          <span>
-            <a href="#top" className="me">
-              {person.name.split(" ")[0]},
-            </a>{" "}
-            <a href="#work">Work,</a> <a href="#experience">Experience,</a> <a href="#contact">Contact</a>
-          </span>
+          <a href="#top" className="me">
+            SP<span className="me-full"> / {person.name}</span>
+          </a>
+          <ul className="nav-l">
+            <li>
+              <a href="#work">
+                <i>01</i>Work
+              </a>
+            </li>
+            <li>
+              <a href="#experience">
+                <i>02</i>Experience
+              </a>
+            </li>
+            <li>
+              <a href="#contact">
+                <i>03</i>Contact
+              </a>
+            </li>
+          </ul>
           <a href={`mailto:${person.email}`} className="nav-r">
-            Start a project
+            Email me
           </a>
         </nav>
 
         <header className="hero" id="top">
-          <h1 className="cap" aria-label={headline.join(" ")}>
+          <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
             {headline.map((line) => (
               <span className="ln" key={line} aria-hidden="true">
                 <span>{line}</span>
@@ -41,10 +55,12 @@ export default function HomePage() {
 
         <section className="about" aria-labelledby="about-h">
           <h2 id="about-h" className="label">
-            Myself
+            About
           </h2>
           <p className="cap">{about}</p>
-          <p className="label">{stack.join(" / ")}</p>
+          <p className="stack">
+            Day to day: {stack.slice(0, -1).join(", ")} and {stack[stack.length - 1]}.
+          </p>
         </section>
 
         <section id="work" aria-labelledby="work-h">
@@ -95,7 +111,7 @@ export default function HomePage() {
                 <div className="row-side">
                   <span className="row-kind">
                     <span className="k1">{c.issuer}</span>
-                    <span className="k2">Open PDF</span>
+                    <span className="k2">View PDF</span>
                   </span>
                   <span className="row-year">{c.year}</span>
                 </div>
@@ -105,14 +121,12 @@ export default function HomePage() {
         </section>
 
         <footer id="contact" className="foot">
-          <h2 className="cap">Let&apos;s talk.</h2>
+          <h2 className="cap">Write to me.</h2>
           <a className="mail" href={`mailto:${person.email}`}>
             {person.email}
           </a>
           <div className="foot-row">
-            <span>
-              {person.name}, {new Date().getFullYear()}
-            </span>
+            <span>{person.name}</span>
             <span className="links">
               {socials.map((s) => (
                 <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer">
@@ -126,6 +140,13 @@ export default function HomePage() {
           </div>
         </footer>
       </div>
+      {/* Before hydration: hide the page from screen readers while the intro covers it (JS only, so no-JS readers keep it). */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            'if(document.documentElement.getAttribute("data-intro")==="show")document.getElementById("main").setAttribute("aria-hidden","true")',
+        }}
+      />
     </>
   );
 }

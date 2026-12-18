@@ -24,9 +24,10 @@ export const viewport: Viewport = { themeColor: "#0b0b0b" };
 /**
  * Runs before first paint: decides whether this visit shows the intro gate. Without JS the attribute is never set,
  * so the intro stays hidden and the page is fully readable (crawlers, no-JS). If the app's script never starts
- * (js-on is set by IntroGate), the intro removes itself after 6 s so it can never trap a visitor.
+ * (js-on is set by IntroGate), the intro removes itself after 6 s so it can never trap a visitor. Crawlers and link
+ * preview bots skip it, so they see the page as rendered.
  */
-const introScript = `(function(){var d=document.documentElement;var seen=false;try{seen=sessionStorage.getItem("sp-intro")==="1"}catch(e){}d.setAttribute("data-intro",seen?"skip":"show");if(seen){setTimeout(function(){d.classList.add("ready")},60)}else{setTimeout(function(){if(!d.classList.contains("js-on")){d.setAttribute("data-intro","done");d.classList.add("ready")}},6000)}})();`;
+const introScript = `(function(){var d=document.documentElement;var seen=false;try{seen=sessionStorage.getItem("sp-intro")==="1"}catch(e){}if(/bot|crawl|spider|slurp|lighthouse|facebookexternalhit|embedly|bingpreview/i.test(navigator.userAgent))seen=true;d.setAttribute("data-intro",seen?"skip":"show");if(seen){setTimeout(function(){d.classList.add("ready")},60)}else{setTimeout(function(){if(!d.classList.contains("js-on")){d.setAttribute("data-intro","done");var m=document.getElementById("main");if(m)m.removeAttribute("aria-hidden");d.classList.add("ready")}},6000)}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

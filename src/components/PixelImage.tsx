@@ -42,9 +42,8 @@ export default function PixelImage({ src, alt }: { src: string; alt: string }) {
       }
       tc.drawImage(img, ix, 0, iw, ih, 0, 0, sw, sh);
       ctx.imageSmoothingEnabled = false;
-      ctx.filter = `grayscale(${grey})`;
       ctx.drawImage(tmp, 0, 0, w, h);
-      ctx.filter = "none";
+      canvas.style.filter = grey > 0.01 ? `grayscale(${grey.toFixed(2)})` : "";
     };
     const size = () => {
       const d = Math.min(window.devicePixelRatio || 1, 2);

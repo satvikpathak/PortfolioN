@@ -8,10 +8,14 @@ export const person = {
 };
 
 /** Hero headline, one entry per line (each line reveals on its own). */
-export const headline = ["Hey. I'm Satvik", "Pathak, an SDE/FDE", "who ships products", "people play."];
+export const headline = ["Products people", "play, built end", "to end by Satvik", "Pathak, SDE/FDE."];
 
-/** The tiny row of words across the intro screen. */
-export const introStrip = ["Software engineer", "Portfolio", "2026 showcase", "of", "Satvik", "Pathak"];
+/** Corner captions on the intro screen. */
+export const intro = {
+  name: "Satvik Pathak",
+  index: "Index · 2026",
+  tagline: "Full-stack products and the models under them",
+};
 
 export const about =
   "I build full products end to end, from the interface people touch to the models and agents running underneath.";
@@ -39,6 +43,8 @@ export interface Project {
   liveUrl?: string;
   codeUrl?: string;
   image: string;
+  /** Small WebP of the image for phone rows and the hover preview. */
+  thumb: string;
   /** Short muted loop shown in the floating preview. */
   video?: string;
   /** Full walkthrough with controls, opened in a dialog. */
@@ -52,10 +58,11 @@ export const projects: Project[] = [
     title: "Crimefloor",
     kind: "Live game",
     summary:
-      "Weekly murder mysteries solved on a 3D evidence floor: read statements, receipts and texts, pin what matters, make one accusation.",
+      "Murder mysteries, heists and cons solved on a noir 3D evidence floor: read statements, receipts and texts, pin what matters, name the culprit.",
     tags: ["Next.js 16", "three.js WebGPU", "PostgreSQL", "Drizzle", "Better Auth", "Stripe"],
     liveUrl: "https://crimefloor.com/",
     image: "/projects/crimefloor.jpg",
+    thumb: "/projects/thumbs/crimefloor.webp",
     video: "/projects/crimefloor.mp4",
     walkthrough: "/projects/crimefloor-walkthrough.mp4",
     flagship: true,
@@ -70,6 +77,7 @@ export const projects: Project[] = [
     liveUrl: "https://northstar-edge.northstar-app.workers.dev/",
     codeUrl: "https://github.com/satvikpathak/Northstar",
     image: "/projects/northstar.jpg",
+    thumb: "/projects/thumbs/northstar.webp",
     video: "/projects/northstar.mp4",
     walkthrough: "/projects/northstar-walkthrough.mp4",
     year: "2026",
@@ -81,6 +89,7 @@ export const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "AWS S3"],
     liveUrl: "https://careeros-smoky.vercel.app/",
     image: "/projects/career.png",
+    thumb: "/projects/thumbs/career.webp",
     year: "2026",
   },
   {
@@ -92,6 +101,7 @@ export const projects: Project[] = [
     liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
     codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
     image: "/projects/latent-immune-system.jpg",
+    thumb: "/projects/thumbs/latent-immune-system.webp",
     video: "/projects/latent-immune-system.mp4",
     walkthrough: "/projects/latent-immune-system-walkthrough.mp4",
     year: "2026",
@@ -103,6 +113,7 @@ export const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "Tailwind CSS"],
     liveUrl: "https://cryptex-qcef09hxg-satvik-pathaks-projects.vercel.app/",
     image: "/projects/cryptex.png",
+    thumb: "/projects/thumbs/cryptex.webp",
     year: "2025",
   },
   {
@@ -112,6 +123,7 @@ export const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "Pusher", "SWR"],
     liveUrl: "https://dashboard-ecom-uhuu.vercel.app/login",
     image: "/projects/dashboard.png",
+    thumb: "/projects/thumbs/dashboard.webp",
     year: "2025",
   },
   {
@@ -121,6 +133,7 @@ export const projects: Project[] = [
     tags: ["React", "Node.js", "MongoDB", "Tailwind CSS"],
     liveUrl: "https://hackathon-club-frontend.vercel.app/",
     image: "/projects/hack.png",
+    thumb: "/projects/thumbs/hack.webp",
     year: "2024",
   },
   {
@@ -130,6 +143,7 @@ export const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "Gemini AI", "Gmail API"],
     liveUrl: "https://email-assistant-roan.vercel.app/",
     image: "/projects/email.png",
+    thumb: "/projects/thumbs/email.webp",
     year: "2025",
   },
 ];
