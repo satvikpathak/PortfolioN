@@ -1344,12 +1344,13 @@ const Lanyard = ({
       if (!alive) return;
       // at rest once calm, or 6 s after the breeze has died down (tiny solver jitter can keep it from ever reading calm)
       const resting = !sim.grab && current.breeze === 0 && (sim.calm > 1.2 || time > swayUntil + 6);
-      if (visible && !resting) raf = requestAnimationFrame(tick);
+      // nothing runs while the card is off screen or the tab is hidden
+      if (visible && !document.hidden && !resting) raf = requestAnimationFrame(tick);
     };
 
     const start = () => {
       swayUntil = time + 8;
-      if (raf || !visible || !alive) return;
+      if (raf || !visible || !alive || document.hidden) return;
       sim.calm = 0;
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -1466,10 +1467,16 @@ const Lanyard = ({
     const intersectionObserver = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) start();
+      else {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
     });
     intersectionObserver.observe(container);
     const onVisibility = () => {
-      if (!document.hidden) start();
+      if (!document.hidden) return start();
+      cancelAnimationFrame(raf);
+      raf = 0;
     };
     document.addEventListener('visibilitychange', onVisibility);
 

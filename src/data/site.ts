@@ -66,6 +66,8 @@ export interface Project {
   walkthrough?: string;
   /** The live site can be shown in a frame (false: it refuses to be framed here, so the preview plays the walkthrough). */
   frame?: boolean;
+  /** Frameable only when this site is served from this origin (the live site lists just that as a frame ancestor). */
+  frameFrom?: string;
   /** The live site starts at a sign-in, which works best in its own tab. */
   signIn?: boolean;
   flagship?: boolean;
@@ -100,8 +102,9 @@ export const projects: Project[] = [
     thumb: "/projects/thumbs/northstar.webp",
     video: "/projects/northstar.mp4",
     walkthrough: "/projects/northstar-walkthrough.mp4",
-    // Northstar allows this site as a frame ancestor, so its live window shows the real site and its read-only demo
+    // Northstar allows only this site's production address as a frame ancestor: previews show the walkthrough
     frame: true,
+    frameFrom: "https://portfolio-n-lilac.vercel.app",
     year: "2026",
   },
   {

@@ -334,6 +334,7 @@ function FlowingMenu({
     else if (floatRef.current) floatRef.current.style.visibility = 'hidden';
   };
 
+  const lastGo = useRef(0);
   const frame = (now: number) => {
     const loop = engine.current;
     loop.raf = 0;
@@ -365,7 +366,9 @@ function FlowingMenu({
         b.bottom = b.toBottom;
         b.vTop = b.vBottom = 0;
       } else {
-        const omega = (Math.PI * 2) / s.duration;
+        // once the pointer has stayed on a row for a moment, the band hurries to fill it
+        const settle = b.index >= 0 && now - lastGo.current > 60 ? 2 : 1;
+        const omega = ((Math.PI * 2) / s.duration) * settle;
         const fast = omega * (1 + 1.1 * s.stretch);
         const slow = omega * (1 - 0.4 * s.stretch);
         const zeta = 1 - 0.3 * s.stretch;
@@ -456,7 +459,21 @@ function FlowingMenu({
       }
       setSlots([...r.slots]);
     }
-    if (!b.shown) {
+    // a jump of more than a row (a fast sweep, or the page scrolled under the mouse) starts fresh at the new row
+    // rather than travelling across the rows in between, so the row under the pointer fills at once
+    // ...and so does a quick run through the rows, where the band would otherwise always be a row behind
+    const now = performance.now();
+    const quick = now - lastGo.current < 140;
+    lastGo.current = now;
+    const gap = Math.abs((top + bottom) / 2 - (b.top + b.bottom) / 2);
+    const far = b.shown && (gap > m.height * 1.5 || (quick && gap > m.height * 0.5));
+    if (far) {
+      // nearly open already at the new row, so it fills in well under a quarter of a second
+      const mid = (top + bottom) / 2;
+      b.top = mid - (bottom - top) * 0.42;
+      b.bottom = mid + (bottom - top) * 0.42;
+      b.vTop = b.vBottom = 0;
+    } else if (!b.shown) {
       const start = from === 'bottom' ? bottom : from === 'center' ? (top + bottom) / 2 : top;
       b.top = b.bottom = start;
       b.vTop = b.vBottom = 0;
@@ -629,6 +646,53 @@ function FlowingMenu({
   useEffect(() => {
     const loop = engine.current;
     return () => cancelAnimationFrame(loop.raf);
+  }, []);
+
+  // the page scrolled under a mouse that did not move: browsers send no pointer events, so look at what is under it now
+  const underMouse = (x: number, y: number) => {
+    const list = listRef.current;
+    const b = band.current;
+    if (!list) return;
+    const rect = list.getBoundingClientRect();
+    const hit = document.elementFromPoint(x, y);
+    const inside = !!hit && list.contains(hit) && y >= rect.top && y < rect.bottom && x >= rect.left && x <= rect.right;
+    if (inside) {
+      stopIntro();
+      cursor.current.y = y - rect.top;
+      const index = rowAt(y);
+      if (index >= 0 && index !== b.index) goTo(index, halfOf(y, index));
+      else kick();
+    } else if (b.index >= 0) {
+      release(y <= rect.top ? 'top' : 'bottom');
+    }
+  };
+  const underMouseRef = useRef(underMouse);
+  underMouseRef.current = underMouse;
+
+  useEffect(() => {
+    let x = -1;
+    let y = -1;
+    let mouse = false;
+    let raf = 0;
+    const onMove = (event: PointerEvent) => {
+      mouse = event.pointerType === 'mouse';
+      x = event.clientX;
+      y = event.clientY;
+    };
+    const check = () => {
+      raf = 0;
+      if (mouse && x >= 0) underMouseRef.current(x, y);
+    };
+    const onScroll = () => {
+      if (mouse && !raf) raf = requestAnimationFrame(check);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, []);
 
   const onPointerMove = (event: ReactPointerEvent<HTMLUListElement>) => {

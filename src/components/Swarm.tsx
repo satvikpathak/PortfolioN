@@ -1,5 +1,6 @@
 "use client";
 
+import { swarmBus } from "@/lib/swarmBus";
 import { useEffect, useRef, useState } from "react";
 
 /**
@@ -266,6 +267,7 @@ export default function Swarm() {
       off: true,
       label: i % 7 === 2 ? `ag-${String(i + 1).padStart(2, "0")}` : "",
     }));
+    swarmBus.agents = agents;
     const squadOf = (s: number) => agents.slice(s * per, (s + 1) * per);
     const squadJob: (Job | null)[] = Array(SQUADS).fill(null);
     const queue: Job[] = [];
@@ -526,6 +528,7 @@ export default function Swarm() {
         }
 
         const busy = squadJob.some(Boolean) || fx.length > 0 || moving || agents.some((a) => !a.off);
+        swarmBus.active = busy;
         if (busy) raf = requestAnimationFrame(frame);
         else {
           running = false;
@@ -713,6 +716,26 @@ export default function Swarm() {
     };
     document.addEventListener("focusin", onFocus);
     document.addEventListener("pointerdown", onFocus, true);
+    // a project row under the mouse (moved onto, or scrolled under it) builds at once, so its band is never hidden
+    let hx = -1;
+    let hy = -1;
+    let hraf = 0;
+    const hoverCheck = () => {
+      hraf = 0;
+      const t = hx < 0 ? null : document.elementFromPoint(hx, hy);
+      if (t?.closest(".flowing-menu__item")) onFocus({ target: t } as unknown as Event);
+    };
+    const onHover = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      hx = e.clientX;
+      hy = e.clientY;
+      if (!hraf) hraf = requestAnimationFrame(hoverCheck);
+    };
+    const onHoverScroll = () => {
+      if (hx >= 0 && !hraf) hraf = requestAnimationFrame(hoverCheck);
+    };
+    window.addEventListener("pointermove", onHover, { passive: true });
+    window.addEventListener("scroll", onHoverScroll, { passive: true });
     reduce.addEventListener("change", onReduce);
 
     // only now, with everything above set up, do the waiting blocks actually hide (html.bp turns the CSS on)
@@ -729,6 +752,10 @@ export default function Swarm() {
       reduce.removeEventListener("change", onReduce);
       document.removeEventListener("focusin", onFocus);
       document.removeEventListener("pointerdown", onFocus, true);
+      cancelAnimationFrame(hraf);
+      window.removeEventListener("pointermove", onHover);
+      window.removeEventListener("scroll", onHoverScroll);
+      swarmBus.active = false;
       jobs.forEach((j) => {
         clearTimeout(j.timer);
         j.el.classList.remove("bp-wait");
