@@ -71,6 +71,20 @@
   opacity: 0.32;
 }
 
+.flowing-menu__item[data-cursor] {
+  cursor: pointer;
+}
+
+.flowing-menu__hit {
+  all: unset;
+  cursor: pointer;
+}
+
+.flowing-menu__hit:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
 .flowing-menu__link:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -4px;
