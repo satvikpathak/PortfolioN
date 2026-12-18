@@ -148,6 +148,8 @@ export default function Swarm() {
       dirty = true;
     });
     targets.forEach((t) => ro.observe(t.el));
+    // content above a block can move it without resizing it; that always resizes the page itself
+    ro.observe(document.getElementById("main") ?? document.body);
 
     let raf = 0;
     let last = 0;
