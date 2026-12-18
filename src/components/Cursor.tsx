@@ -85,7 +85,7 @@ export default function Cursor() {
     };
     const vis = () => document.hidden && hide();
     const mode = () => {
-      html.classList.toggle("has-cursor", on());
+      // the native cursor is only hidden once ours is drawn (the first mouse move); turning off brings it back
       if (!on()) hide();
     };
     mode();
