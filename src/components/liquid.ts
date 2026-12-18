@@ -232,7 +232,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   for (let k = 0; k < 6; k++) {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
-    const x = c.getContext("2d")!;
+    const x = c.getContext("2d");
+    if (!x) break; // no 2D canvas: the ring still runs, just without grain
     const im = x.createImageData(256, 256);
     for (let i = 0; i < im.data.length; i += 4) {
       const val = Math.random() * 255;
@@ -399,7 +400,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
     gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (gx && (f++ & 1) === 0) {
+    if (gx && tiles.length && (f++ & 1) === 0) {
       gx.fillStyle = gx.createPattern(tiles[(Math.random() * tiles.length) | 0], "repeat")!;
       gx.save();
       gx.translate(-Math.random() * 256, -Math.random() * 256);
