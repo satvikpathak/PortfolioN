@@ -68,7 +68,7 @@ function trackLoading(el: HTMLElement | null) {
 }
 
 /**
- * Charcoal intro with the liquid-silver ring, shown on every visit. The layout's head script turns it on before paint;
+ * Charcoal intro with the out-of-focus silver band that the pointer brings into focus, shown on every visit. The layout's head script turns it on before paint;
  * crawlers and no-JS readers never see it, and the whole page sits in the HTML underneath.
  */
 export default function IntroGate() {
