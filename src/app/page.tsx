@@ -113,7 +113,7 @@ export default function HomePage() {
         </section>
 
         <section id="work" aria-label="Selected work">
-          <SectionHead title="Selected work" note={`${projects.length} projects, newest first`} />
+          <SectionHead title="Selected work" note={`${projects.length} projects, flagship first`} />
           <div data-agent-target>
             <WorkList />
           </div>
