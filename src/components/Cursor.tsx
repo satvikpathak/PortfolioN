@@ -15,9 +15,14 @@ export default function Cursor() {
     let rx = mx;
     let ry = my;
     let raf = 0;
+    let running = false;
     const move = (e: PointerEvent) => {
       mx = e.clientX;
       my = e.clientY;
+      if (!running) {
+        running = true;
+        raf = requestAnimationFrame(tick);
+      }
       const el = e.target instanceof Element ? e.target.closest("a,button,[data-hot]") : null;
       ring.current?.classList.toggle("big", !!el);
     };
@@ -26,10 +31,14 @@ export default function Cursor() {
       ry += (my - ry) * 0.16;
       if (dot.current) dot.current.style.transform = `translate3d(${mx}px,${my}px,0)`;
       if (ring.current) ring.current.style.transform = `translate3d(${rx}px,${ry}px,0)`;
+      // ring has caught up: sleep until the pointer moves again
+      if (Math.abs(mx - rx) < 0.2 && Math.abs(my - ry) < 0.2) {
+        running = false;
+        return;
+      }
       raf = requestAnimationFrame(tick);
     };
     window.addEventListener("pointermove", move, { passive: true });
-    raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);

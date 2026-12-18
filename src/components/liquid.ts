@@ -38,7 +38,7 @@ export interface Liquid {
 }
 
 /** Returns null when WebGL is unavailable, so the caller can show the static fallback. */
-export function startLiquid(canvas: HTMLCanvasElement, text: string, font: string): Liquid | null {
+export function startLiquid(canvas: HTMLCanvasElement, text: string, font: string, onLost: () => void): Liquid | null {
   const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false });
   if (!gl) return null;
   const compile = (type: number, src: string) => {
@@ -86,14 +86,25 @@ export function startLiquid(canvas: HTMLCanvasElement, text: string, font: strin
     mc.font = `italic 900 ${fs}px ${font}`;
     mc.textAlign = "center";
     mc.textBaseline = "middle";
-    mc.filter = `blur(${fs * 0.06}px)`;
+    const blur = fs * 0.06;
     mc.fillStyle = "#fff";
     mc.save();
     mc.translate(mask.width / 2, mask.height * 0.52);
     mc.scale(1, 1.08);
-    mc.fillText(text, 0, 0);
+    if (typeof mc.filter === "string") {
+      mc.filter = `blur(${blur}px)`;
+      mc.fillText(text, 0, 0);
+      mc.filter = "none";
+    } else {
+      // Safari before 18 has no ctx.filter: draw the text far off-canvas and keep only its blurred shadow.
+      // shadowBlur is about twice the Gaussian sigma; three passes rebuild the solid core.
+      const off = mask.width * 4;
+      mc.shadowColor = "#fff";
+      mc.shadowBlur = blur * 2;
+      mc.shadowOffsetX = off;
+      for (let i = 0; i < 3; i++) mc.fillText(text, -off, 0);
+    }
     mc.restore();
-    mc.filter = "none";
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, mask);
   };
@@ -142,10 +153,28 @@ export function startLiquid(canvas: HTMLCanvasElement, text: string, font: strin
   };
   raf = requestAnimationFrame(frame);
 
+  let destroyed = false;
+  let isLost = false;
+  // GPU reset or too many contexts: stop drawing, finish any flood, and let the caller show the still mark.
+  const lost = () => {
+    cancelAnimationFrame(raf);
+    isLost = true;
+    if (destroyed) return;
+    if (flooding) {
+      const done = flooding;
+      flooding = null;
+      done();
+    }
+    onLost();
+  };
+  canvas.addEventListener("webglcontextlost", lost);
+
   return {
-    flood: () => new Promise<void>((resolve) => (flooding = resolve)),
+    flood: () => new Promise<void>((resolve) => (isLost ? resolve() : (flooding = resolve))),
     destroy: () => {
+      destroyed = true;
       cancelAnimationFrame(raf);
+      canvas.removeEventListener("webglcontextlost", lost);
       window.removeEventListener("resize", size);
       window.removeEventListener("pointermove", onMove);
       gl.getExtension("WEBGL_lose_context")?.loseContext();

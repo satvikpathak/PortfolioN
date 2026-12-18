@@ -45,7 +45,7 @@ function WalkthroughDialog({ project, onClose }: { project: Project | null; onCl
             ref={videoRef}
             key={project.walkthrough}
             src={project.walkthrough}
-            poster={project.image}
+            poster={project.thumb}
             controls
             autoPlay
             muted
@@ -83,9 +83,14 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
     let lastX = 0;
     let raf = 0;
     let seen = false;
+    let running = false;
     const move = (e: PointerEvent) => {
       mx = e.clientX;
       my = e.clientY;
+      if (!running) {
+        running = true;
+        raf = requestAnimationFrame(tick);
+      }
       if (!seen) {
         // start where the pointer is, not at the corner
         seen = true;
@@ -102,11 +107,15 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
         const rot = Math.max(-8, Math.min(8, (mx - lastX) * 0.4));
         lastX += (mx - lastX) * 0.2;
         el.style.transform = `translate3d(${fx}px,${fy}px,0) rotate(${rot}deg)`;
+        // settled: sleep until the pointer moves again
+        if (Math.abs(mx + 28 - fx) < 0.3 && Math.abs(my - el.offsetHeight / 2 - fy) < 0.3 && Math.abs(mx - lastX) < 0.3) {
+          running = false;
+          return;
+        }
       }
       raf = requestAnimationFrame(tick);
     };
     window.addEventListener("pointermove", move, { passive: true });
-    raf = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);
@@ -121,7 +130,7 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
             ref={video}
             key={project.video}
             src={project.video}
-            poster={project.image}
+            poster={project.thumb}
             muted
             loop
             playsInline
@@ -130,7 +139,7 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
         ) : (
           project && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={project.image} alt="" />
+            <img src={project.thumb} alt="" />
           )
         )}
       </div>
@@ -144,10 +153,32 @@ export default function WorkList() {
   const [watching, setWatching] = useState<Project | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const flagStat = crimefloorStat;
+  const list = useRef<HTMLOListElement>(null);
+
+  // Scrolling moves rows under a still pointer without a pointer event: re-check what is under it.
+  useEffect(() => {
+    let px = -1;
+    let py = -1;
+    const move = (e: PointerEvent) => {
+      px = e.clientX;
+      py = e.clientY;
+    };
+    const scroll = () => {
+      if (px < 0) return;
+      const el = document.elementFromPoint(px, py);
+      if (!el || !list.current?.contains(el)) setHover(null);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    window.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("scroll", scroll);
+    };
+  }, []);
 
   return (
     <>
-      <ol className="list" onPointerLeave={() => setHover(null)}>
+      <ol ref={list} className="list" onPointerLeave={() => setHover(null)}>
         {projects.map((p) => (
           <li key={p.title} className="row" onPointerEnter={(e) => {
               // touch taps would otherwise start the hidden preview video
@@ -170,12 +201,12 @@ export default function WorkList() {
                 {p.summary}
               </p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img className="row-thumb" src={p.image} alt="" loading="lazy" />
+              <img className="row-thumb" src={p.thumb} alt="" loading="lazy" width={960} height={600} />
             </div>
             <div className="row-side">
               <span className="row-kind">
                 <span className="k1">{p.kind}</span>
-                <span className="k2">{p.liveUrl ? "See live" : p.kind}</span>
+                <span className="k2">{p.liveUrl ? "Visit site" : p.kind}</span>
               </span>
               <span className="row-year">{p.year}</span>
               <span className="row-acts">
