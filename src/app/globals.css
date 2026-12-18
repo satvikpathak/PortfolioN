@@ -77,10 +77,9 @@ html[data-intro="show"] #intro {
   background: #161616; color: #ececec;
 }
 .intro-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.intro-grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: overlay; opacity: 0.2; }
 .intro-still { position: absolute; inset: 0; display: none; background: #161616 url("/intro-still.webp") center / cover no-repeat; }
 #intro.still .intro-still { display: block; }
-#intro.still .intro-gl, #intro.still .intro-grain { display: none; }
+#intro.still .intro-gl { display: none; }
 .intro-strip {
   position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); margin: 0;
   display: flex; justify-content: space-between; padding: 0 1.1vw; pointer-events: none;
@@ -461,7 +460,7 @@ html[data-intro="show"] .swarm-pill { display: none; }
   html { scroll-behavior: auto; }
   .ln > span { transition: none !important; }
   .hero-cue i::after { animation: none; }
-  .intro-gl, .intro-grain, .intro-fade { display: none; }
+  .intro-gl, .intro-fade { display: none; }
   #intro .intro-still { display: block; }
   .intro-enter { animation: none; opacity: 1; }
   .intro-wipe { transition: none; }
