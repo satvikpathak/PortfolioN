@@ -353,14 +353,14 @@ export default function Swarm() {
       const pill = pillRef.current;
       if (!pill) return;
       const r = pill.getBoundingClientRect();
-      let covers = false;
-      // the corners and middle of the pill, pushed out a few pixels so a link just at its edge counts too
-      for (const x of [r.left - 4, r.left + r.width / 2, r.right + 4]) {
-        for (const y of [r.top - 4, r.bottom + 4]) {
-          const under = document.elementsFromPoint(x, y);
-          if (under.some((el) => !pill.contains(el) && el.closest("a, button, input, select, textarea, video, [role='button']"))) covers = true;
-        }
-      }
+      const L = r.left - 4, R = r.right + 4, T = r.top - 4, B = r.bottom + 4;
+      // any visible control whose boxes touch the pill (plus a few pixels): a few dozen elements, checked once a scroll ends
+      const covers = [...document.querySelectorAll("a, button, input, select, textarea, video, [role='button']")].some(
+        (el) =>
+          el !== pill &&
+          !pill.contains(el) &&
+          [...el.getClientRects()].some((b) => b.width > 0 && b.height > 0 && b.left < R && b.right > L && b.top < B && b.bottom > T),
+      );
       pill.classList.toggle("away", covers);
     }
 
