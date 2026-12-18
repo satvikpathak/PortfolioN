@@ -264,6 +264,34 @@ function FlowingMenu({
     });
   };
 
+  // stop the loops when nobody can see them: tab hidden, list scrolled away, or reduced motion switched on
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const stop = () => {
+      root.querySelectorAll<HTMLVideoElement>(`.${BAND} video`).forEach(v => v.pause());
+      playing.current = [];
+    };
+    const onVis = () => {
+      if (document.hidden) stop();
+    };
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onMq = () => {
+      if (mq.matches) stop();
+    };
+    const io = new IntersectionObserver(entries => {
+      if (!entries[0]?.isIntersecting) stop();
+    });
+    io.observe(root);
+    document.addEventListener('visibilitychange', onVis);
+    mq.addEventListener('change', onMq);
+    return () => {
+      io.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+      mq.removeEventListener('change', onMq);
+    };
+  }, []);
+
   const paint = () => {
     const b = band.current;
     const s = settingsRef.current;

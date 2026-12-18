@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "@/data/site";
 
@@ -24,7 +24,11 @@ export default function LiveWindow({
   p: Project;
   onClose: () => void;
 }) {
-  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches);
+  // fixed for the life of the window: switching between in place and full screen would reload the site
+  const [phone] = useState(() => window.matchMedia(PHONE).matches);
+  const [still] = useState(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
   const [failed, setFailed] = useState(!p.frame);
   const [loaded, setLoaded] = useState(false);
   const [round, setRound] = useState(0);
@@ -32,14 +36,6 @@ export default function LiveWindow({
   const viewRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const mq = window.matchMedia(PHONE);
-    const on = () => setPhone(mq.matches);
-    on();
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
 
   // fit the desktop-width page into the window
   useEffect(() => {
@@ -63,19 +59,32 @@ export default function LiveWindow({
   // Esc closes; focus starts on the window and the page behind does not scroll on phones
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
+      // a modal dialog on top (the walkthrough) handles its own Esc
+      if (
+        e.key !== "Escape" ||
+        e.defaultPrevented ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("keydown", onKey);
     closeRef.current?.focus({ preventScroll: true });
     if (!phone)
       rootRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     document.documentElement.classList.toggle("live-full", phone);
+    // full screen on phones: the page behind is out of reach until the window closes
+    const behind = phone
+      ? [...document.body.children].filter(
+          (el) => el !== rootRef.current && !el.hasAttribute("inert"),
+        )
+      : [];
+    behind.forEach((el) => el.setAttribute("inert", ""));
     return () => {
       document.removeEventListener("keydown", onKey);
       document.documentElement.classList.remove("live-full");
+      behind.forEach((el) => el.removeAttribute("inert"));
     };
   }, [onClose, phone]);
 
@@ -86,7 +95,8 @@ export default function LiveWindow({
     <div
       ref={rootRef}
       className={`live${phone ? " live-phone" : ""}`}
-      role="region"
+      role={phone ? "dialog" : "region"}
+      aria-modal={phone || undefined}
       aria-label={`${p.title}: live preview`}
     >
       <div className="live-bar">
@@ -161,7 +171,7 @@ export default function LiveWindow({
               src={clip}
               poster={p.thumb}
               controls
-              autoPlay
+              autoPlay={!still}
               muted
               playsInline
               preload="metadata"
