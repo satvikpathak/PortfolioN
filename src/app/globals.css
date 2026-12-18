@@ -376,7 +376,7 @@ html[data-intro="show"] .swarm-pill { display: none; }
   .hero-badge { right: 0; width: 160px; height: calc(var(--badge-h) + var(--nav-h) + var(--hero-pt)); }
   .hero .badge { padding-top: calc(var(--nav-h) + 6px); }
   .hero .badge-card { width: 96px; border-radius: 8px; }
-  .hero .badge-card b { margin-top: 10%; font-size: 9px; }
+  .hero .badge-card b { margin-top: 10%; font-size: 8px; white-space: nowrap; letter-spacing: 0; }
   .hero .badge-card i, .hero .badge-card small { display: none; }
   .hero .badge:not(.badge-3d)::before { height: calc(var(--nav-h) + 6px); width: 6px; margin-left: -3px; }
   .hero-foot { border-top: 0; }
