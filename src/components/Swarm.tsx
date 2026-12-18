@@ -20,14 +20,65 @@ const PAPER = "#f3f2ef";
 const ACCENT = "#2f6bff";
 const GUIDE = "#e5484d";
 
-const FLY_MIN = 360;
-const FLY_MAX = 560;
+const FLY_MIN = 260;
+const FLY_MAX = 420;
 const STAGGER = 26;
 const DRAG = 320;
 const REVEAL = 300;
 const TAG = 600;
 const EXIT = 420;
-const FAILSAFE = 2200;
+/** A block in view and still not built after this long builds itself (unless its agents are mid-drag). */
+const SELF = 600;
+/** ...and after this long it is shown whatever is going on. */
+const FAILSAFE = 1400;
+
+/**
+ * Paints a waiting block as a wireframe of its own content: a grey bar for every line of text (measured from the
+ * real text, which is laid out but transparent) and a grey block for every picture, as CSS background layers.
+ */
+const WIRE_TEXT = "rgb(17 17 17 / 0.13)";
+const WIRE_MEDIA = "rgb(17 17 17 / 0.08)";
+function wire(el: HTMLElement) {
+  const o = el.getBoundingClientRect();
+  if (o.width < 4 || o.height < 4) return;
+  const layers: string[] = [];
+  const add = (r: DOMRect | { left: number; top: number; width: number; height: number }, color: string) => {
+    if (r.width < 2 || r.height < 2 || layers.length > 80) return;
+    const x = Math.max(0, r.left - o.left);
+    const y = Math.max(0, r.top - o.top);
+    layers.push(`linear-gradient(${color}, ${color}) ${x.toFixed(1)}px ${y.toFixed(1)}px / ${Math.min(r.width, o.width - x).toFixed(1)}px ${r.height.toFixed(1)}px no-repeat`);
+  };
+  const media = [...el.querySelectorAll<HTMLElement>("img, video, canvas, picture, iframe, .badge-card")].filter(
+    (m, i, all) => !all.some((p, j) => j !== i && p.contains(m)),
+  );
+  if (el.dataset.buildKind === "media" && media.length === 0) add(o, WIRE_MEDIA);
+  media.forEach((m) => add(m.getBoundingClientRect(), WIRE_MEDIA));
+  // text: one bar per rendered line, a little shorter than the line box
+  const lines: { left: number; right: number; top: number; height: number }[] = [];
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let n = walk.nextNode(); n && lines.length < 60; n = walk.nextNode()) {
+    if (!n.textContent?.trim()) continue;
+    const host = n.parentElement;
+    if (!host || host.closest(".sr-only, [aria-hidden='true'] .sr-only") || media.some((m) => m.contains(host))) continue;
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) {
+      if (r.width < 2) continue;
+      const same = lines.find((l) => Math.abs(l.top - r.top) < r.height * 0.5 && r.left <= l.right + 24);
+      if (same) {
+        same.left = Math.min(same.left, r.left);
+        same.right = Math.max(same.right, r.right);
+        same.height = Math.max(same.height, r.height);
+      } else lines.push({ left: r.left, right: r.right, top: r.top, height: r.height });
+    }
+  }
+  lines.forEach((l) => {
+    const h = Math.max(6, l.height * 0.56);
+    add({ left: l.left, top: l.top + (l.height - h) / 2, width: l.right - l.left, height: h }, WIRE_TEXT);
+  });
+  el.style.setProperty("--bp-wire", layers.join(", ") || "none");
+}
+const unwire = (el: HTMLElement) => el.style.removeProperty("--bp-wire");
 
 type Corner = 0 | 1 | 2 | 3; // top-left, top-right, bottom-right, bottom-left
 type Box = { l: number; t: number; r: number; b: number };
@@ -153,6 +204,7 @@ export default function Swarm() {
       const els = s.matches("[data-build]") ? [s] : [...s.querySelectorAll<HTMLElement>("[data-build]")];
       els.forEach((el, i) => {
         el.classList.add("bp-wait");
+        wire(el);
         jobs.push({
           el,
           name: el.dataset.build || "Block",
@@ -206,9 +258,19 @@ export default function Swarm() {
     const go = (a: Agent, target: () => Pt, now: number, delay: number, dur: number, ease = outExpo) => {
       if (a.off) {
         // come in from the side nearest the target, a little spread out
+        // come in from the edge nearest the target, spread along that edge
         const [tx, ty] = target();
-        a.x = tx < W / 2 ? -24 - rand(0, 80) : W + 24 + rand(0, 80);
-        a.y = ty + rand(-220, 220);
+        // every other agent takes the nearest side edge or the nearest of top and bottom, so a squad arrives from
+        // two directions at once; the top edge counts from under the sticky nav
+        const top = navBottom;
+        const sideE = tx < W - tx ? 0 : 1;
+        const vertE = ty - top < H - ty ? 2 : 3;
+        const e = Math.random() < 0.5 ? sideE : vertE;
+        const spread = rand(-200, 200);
+        if (e === 0) [a.x, a.y] = [-24 - rand(0, 40), ty + spread];
+        else if (e === 1) [a.x, a.y] = [W + 24 + rand(0, 40), ty + spread];
+        else if (e === 2) [a.x, a.y] = [tx + spread, top - 4];
+        else [a.x, a.y] = [tx + spread, H + 24 + rand(0, 40)];
         a.off = false;
       }
       a.move = { from: [a.x, a.y], start: now + delay, dur, bend: rand(0.12, 0.3) * (Math.random() < 0.5 ? -1 : 1), ease };
@@ -229,6 +291,7 @@ export default function Swarm() {
       const qi = queue.indexOf(job);
       if (qi >= 0) queue.splice(qi, 1);
       job.el.classList.remove("bp-wait");
+      unwire(job.el);
       if (quiet) {
         built += 1;
         publish();
@@ -320,13 +383,26 @@ export default function Swarm() {
       raf = requestAnimationFrame(frame);
     };
 
+    const selfBuild = (j: Job) => {
+      if (j.revealed) return;
+      const s = squadJob.indexOf(j);
+      // its agents are already dragging: let them finish, with a hard stop in case frames have stopped
+      if (s >= 0 && performance.now() >= j.dragAt) {
+        j.timer = setTimeout(() => reveal(j, true), FAILSAFE - SELF);
+        return;
+      }
+      reveal(j);
+      if (s >= 0) j.revealAt = performance.now();
+      wake();
+    };
+
     const enqueue = (list: Job[]) => {
       const t = performance.now();
       list.forEach((j) => {
         if (j.revealed || j.queued) return;
         j.queued = true;
         queue.push(j);
-        j.timer = setTimeout(() => reveal(j, !squadJob.includes(j)), FAILSAFE);
+        j.timer = setTimeout(() => selfBuild(j), SELF);
       });
       for (let s = 0; s < SQUADS; s++) if (!squadJob[s] && queue.length) start(s, queue.shift()!, t + s * 90);
       wake();
@@ -461,18 +537,8 @@ export default function Swarm() {
       ctx.clip();
       ctx.fillStyle = "rgba(17,17,17,0.045)";
       ctx.fillRect(m.l, m.t, m.r - m.l, m.b - m.t);
-      ctx.fillStyle = "rgba(17,17,17,0.085)";
-      if (shape.media) {
-        // a picture: one block, with a caption line under it
-        ctx.fillRect(b.l + 10, b.t + 10, b.r - b.l - 20, Math.max(10, b.b - b.t - 44));
-        ctx.fillRect(b.l + 10, b.b - 22, (b.r - b.l) * 0.3, 8);
-      } else {
-        const w = b.r - b.l - 24;
-        const pad = Math.max(6, (shape.step - shape.barH) / 2);
-        for (let i = 0, y = b.t + pad; y + shape.barH < b.b - 4 && i < job.bars.length; i++, y += shape.step) {
-          ctx.fillRect(b.l + 12, y, Math.max(24, w * job.bars[i]), shape.barH);
-        }
-      }
+      // the bars themselves are the block's CSS wireframe, already on the page under the selection
+      void shape;
       ctx.restore();
     }
 
@@ -529,7 +595,18 @@ export default function Swarm() {
           const mine = jobs.filter((j) => j.section === e.target);
           if (e.isIntersecting) enqueue(mine);
           // scrolled past before its agents got there: nobody is watching, so just show it
-          else mine.forEach((j) => j.queued && !squadJob.includes(j) && reveal(j, true));
+          // (a squad heading there is freed at once for whatever is on screen now)
+          else
+            mine.forEach((j) => {
+              if (j.revealed) return;
+              const owned = squadJob.includes(j);
+              if (!j.queued && !owned) return;
+              reveal(j, true);
+              if (owned) {
+                j.revealAt = performance.now() - 100;
+                wake();
+              }
+            });
         });
       },
       { rootMargin: "0px" },
@@ -537,6 +614,7 @@ export default function Swarm() {
 
     const onReady = () => {
       if (halted) return;
+      rewireAll();
       setUsable(true);
       sections.forEach((s) => {
         io.unobserve(s);
@@ -563,15 +641,20 @@ export default function Swarm() {
         j.revealed = false;
         j.queued = false;
         j.el.classList.add("bp-wait");
+        wire(j.el);
         built -= 1;
       });
       publish();
       enqueue(list);
     };
 
+    let rewire = 0;
+    const rewireAll = () => jobs.forEach((j) => !j.revealed && wire(j.el));
     const onResize = () => {
       size();
       wake();
+      clearTimeout(rewire);
+      rewire = window.setTimeout(rewireAll, 150);
     };
     window.addEventListener("resize", onResize);
     if (html.classList.contains("ready")) onReady();
@@ -613,6 +696,7 @@ export default function Swarm() {
       cancelAnimationFrame(raf);
       io.disconnect();
       window.removeEventListener("resize", onResize);
+      clearTimeout(rewire);
       window.removeEventListener("site:ready", onReady);
       reduce.removeEventListener("change", onReduce);
       document.removeEventListener("focusin", onFocus);
@@ -620,6 +704,7 @@ export default function Swarm() {
       jobs.forEach((j) => {
         clearTimeout(j.timer);
         j.el.classList.remove("bp-wait");
+        unwire(j.el);
       });
       html.classList.remove("bp");
     };

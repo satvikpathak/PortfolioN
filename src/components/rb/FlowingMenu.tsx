@@ -755,7 +755,9 @@ function FlowingMenu({
                       <span className={PART_TEXT}>{item.marquee ?? item.text}</span>
                       {item.image && (
                         <span className={IMAGE} style={{ backgroundImage: `url(${item.image})` }}>
-                          {item.video && <video data-src={item.video} muted loop playsInline preload="none" tabIndex={-1} />}
+                          {item.video && copy === 0 && (
+                            <video data-src={item.video} muted loop playsInline preload="none" tabIndex={-1} />
+                          )}
                         </span>
                       )}
                     </div>
