@@ -9,8 +9,9 @@ const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "
 
 // a choice made this visit, kept even when storage is unavailable
 let chosen: Theme | null = null;
-// a switch is under way (the view transition applies it a moment later)
+// a switch is under way: the view transition applies `target` a moment later
 let busy = false;
+let target: Theme = "light";
 
 function saved(): Theme | null {
   if (chosen) return chosen;
@@ -59,10 +60,10 @@ export default function ThemeToggle() {
   const next: Theme = theme === "dark" ? "light" : "dark";
 
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
-    if (busy) return;
-    // from the page itself, not the last render: two quick presses must go there and back
-    const next: Theme = read() === "dark" ? "light" : "dark";
+    // from the page (or the switch under way), not the last render: two quick presses go there and back
+    const next: Theme = (busy ? target : read()) === "dark" ? "light" : "dark";
     chosen = next;
+    target = next;
     try {
       localStorage.setItem(KEY, next);
     } catch {
@@ -70,7 +71,7 @@ export default function ThemeToggle() {
     }
     const d = document as DocVT;
     const html = document.documentElement;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return apply(next);
+    if (busy || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply(next);
     if (d.startViewTransition) {
       // a circle of the new theme grows out of the toggle
       const r = e.currentTarget.getBoundingClientRect();
@@ -79,7 +80,7 @@ export default function ThemeToggle() {
       const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
       html.classList.add("theme-vt");
       busy = true;
-      const vt = d.startViewTransition(() => apply(next));
+      const vt = d.startViewTransition(() => apply(target));
       vt.ready
         .then(() =>
           html.animate(
