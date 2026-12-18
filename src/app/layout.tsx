@@ -11,7 +11,10 @@ export const metadata: Metadata = {
   title: "Satvik Pathak — SDE/FDE",
   description:
     "Satvik Pathak, SDE/FDE. Full stack products and the ML underneath them: Crimefloor, Northstar, Latent Immune System and more.",
+  alternates: { canonical: "/" },
   openGraph: {
+    url: "/",
+    siteName: "Satvik Pathak",
     title: "Satvik Pathak — SDE/FDE",
     description: "Full stack products and the ML underneath them.",
     type: "website",
