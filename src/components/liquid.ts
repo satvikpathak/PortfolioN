@@ -371,14 +371,15 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.bindTexture(gl.TEXTURE_2D, t.tex);
     return unit;
   };
-  const step = (dt: number) => {
+  const step = (dt: number, wall: number) => {
     if (!fluid) return;
     const F = fluid;
     const w = F.vel[0].w;
     const h = F.vel[0].h;
     const tx: [number, number] = [1 / w, 1 / h];
     // frame-rate independent fading: about a second and a quarter for a full reveal to melt back
-    const fade = (perFrame: number) => Math.pow(perFrame, dt * 60);
+    // (fades follow wall time, so a slow frame rate does not leave the reveal up longer)
+    const fade = (perFrame: number) => Math.pow(perFrame, wall * 60);
     // pointer motion in, as a velocity splat plus dye where it passed
     if (px >= 0 && (dx || dy)) {
       const W = window.innerWidth;
@@ -471,11 +472,13 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     const t = (now - t0) / 1000;
     const raw = (now - last) / 1000;
     const dt = Math.min(1 / 30, raw);
+    // easing and fading use the real elapsed time (bounded); only the fluid's advection step is capped
+    const wall = Math.min(raw, 0.25);
     last = now;
-    const ease = 1 - Math.pow(1 - 0.035, dt * 60);
+    const ease = 1 - Math.pow(1 - 0.035, wall * 60);
     sx += (mx - sx) * ease;
     sy += (my - sy) * ease;
-    spot *= Math.pow(0.95, dt * 60);
+    spot *= Math.pow(0.95, wall * 60);
     // measured in windows of a second and a half: a device under ~28 fps gets a smaller render, twice at most, and
     // the still image if even that is too slow (a 30 fps cap alone does not count)
     // (the first frames carry shader warm-up, so they are left out)
@@ -530,7 +533,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       src = out;
     }
-    step(dt);
+    step(dt, wall);
     draw(fin, null, canvas.width, canvas.height);
     gl.uniform1i(fin.u("sharp"), bind(0, sharpT));
     gl.uniform1i(fin.u("soft"), bind(1, pyramid[0]));
