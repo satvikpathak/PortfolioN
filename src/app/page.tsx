@@ -144,7 +144,7 @@ export default function HomePage() {
       <script
         dangerouslySetInnerHTML={{
           __html:
-            'if(document.documentElement.getAttribute("data-intro")==="show")document.getElementById("main").setAttribute("aria-hidden","true")',
+            'if(document.documentElement.getAttribute("data-intro")==="show"){var m=document.getElementById("main");m.setAttribute("aria-hidden","true");m.inert=true}',
         }}
       />
     </>

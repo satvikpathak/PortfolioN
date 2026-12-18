@@ -10,12 +10,8 @@ export const person = {
 /** Hero headline, one entry per line (each line reveals on its own). */
 export const headline = ["Products people", "play, built end", "to end by Satvik", "Pathak, SDE/FDE."];
 
-/** Corner captions on the intro screen. */
-export const intro = {
-  name: "Satvik Pathak",
-  index: "Index · 2026",
-  tagline: "Full-stack products and the models under them",
-};
+/** The thin row of words across the middle of the intro. */
+export const introWords = ["Satvik Pathak", "Engineer", "Agents", "Games", "Products", "2026"];
 
 export const about =
   "I build full products end to end, from the interface people touch to the models and agents running underneath.";

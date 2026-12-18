@@ -1,10 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { intro } from "@/data/site";
+import { introWords } from "@/data/site";
 import { startLiquid, type Liquid } from "./liquid";
-
-const KEY = "sp-intro";
 
 /** Marks the page as ready: the hero lines reveal and the pixel image sharpens. */
 export function markReady() {
@@ -13,75 +11,87 @@ export function markReady() {
 }
 
 /**
- * Black intro screen with the liquid-silver mark. Shown once per browser session; the layout's head script decides
- * before paint, so returning visitors and no-JS readers go straight to the page.
+ * Charcoal intro with the liquid-silver ring, shown on every visit. The layout's head script turns it on before paint;
+ * crawlers and no-JS readers never see it, and the whole page sits in the HTML underneath.
  */
 export default function IntroGate() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const grainRef = useRef<HTMLCanvasElement>(null);
   const liquidRef = useRef<Liquid | null>(null);
   const leaving = useRef(false);
+  const timer = useRef(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  /** Static silver mark instead of the shader (reduced motion is handled in CSS; this covers missing WebGL). */
   const showStill = () => rootRef.current?.classList.add("still");
 
-  const enter = useCallback(() => {
+  const enter = useCallback((x?: number, y?: number) => {
     if (leaving.current) return;
     leaving.current = true;
-    try {
-      sessionStorage.setItem(KEY, "1");
-    } catch {}
-    const finish = () => {
-      const html = document.documentElement;
-      html.setAttribute("data-intro", "leaving");
-      document.getElementById("main")?.removeAttribute("aria-hidden");
-      markReady();
-      // hand keyboard and screen-reader focus to the page itself
-      document.getElementById("hero-h")?.focus({ preventScroll: true });
-      window.setTimeout(() => {
+    const root = rootRef.current;
+    const html = document.documentElement;
+    // the page colour opens out from where the visitor clicked (centre for the keyboard)
+    root?.style.setProperty("--x", `${x ?? window.innerWidth / 2}px`);
+    root?.style.setProperty("--y", `${y ?? window.innerHeight / 2}px`);
+    root?.classList.add("in");
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    timer.current = window.setTimeout(
+      () => {
         html.setAttribute("data-intro", "done");
+        const main = document.getElementById("main");
+        main?.removeAttribute("aria-hidden");
+        if (main) main.inert = false;
         liquidRef.current?.destroy();
         liquidRef.current = null;
-      }, 700);
-    };
-    if (liquidRef.current) liquidRef.current.flood().then(finish);
-    else finish();
+        markReady();
+        // deep links (/#work) land where they point once the intro is gone
+        let id = window.location.hash.slice(1);
+        try {
+          id = decodeURIComponent(id);
+        } catch {
+          // a malformed fragment: look it up as written
+        }
+        const target = id ? document.getElementById(id) : null;
+        if (target) {
+          target.scrollIntoView();
+          if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+        }
+        // hand keyboard and screen-reader focus to the page itself
+        (target ?? document.getElementById("hero-h"))?.focus({ preventScroll: true });
+      },
+      reduced ? 0 : 1050,
+    );
   }, []);
 
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.add("js-on");
     if (html.getAttribute("data-intro") !== "show") {
+      html.classList.add("js-on");
       markReady();
       return;
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let cancelled = false;
-    if (!reduced && canvasRef.current) {
-      const canvas = canvasRef.current;
-      const font = getComputedStyle(html).getPropertyValue("--font-display").trim() || "sans-serif";
-      document.fonts
-        .load(`italic 900 100px ${font}`)
-        .catch(() => [])
-        .then(() => {
-        // the visitor may already have entered while the font loaded
-        if (cancelled || leaving.current) return;
-        const liquid = startLiquid(canvas, "SP", font, () => {
-          // release its listeners too, then show the still mark
-          liquidRef.current?.destroy();
+    if (reduced) showStill();
+    else if (canvasRef.current && grainRef.current) {
+      let liquid: Liquid | null = null;
+      try {
+        liquid = startLiquid(canvasRef.current, grainRef.current, () => {
           liquidRef.current = null;
           showStill();
         });
-        if (liquid) liquidRef.current = liquid;
-        else showStill();
-      });
+      } catch {
+        liquid = null;
+      }
+      if (liquid) liquidRef.current = liquid;
+      else showStill();
     }
     // Hidden from screen readers while the intro is up; still in the DOM for crawlers and no-JS readers.
-    document.getElementById("main")?.setAttribute("aria-hidden", "true");
+    const main = document.getElementById("main");
+    main?.setAttribute("aria-hidden", "true");
+    if (main) main.inert = true;
     buttonRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (html.getAttribute("data-intro") !== "show") return;
-      // the page stays in the DOM underneath (crawlers read it); keep Tab on the one control while the intro is up
+      // keep Tab on the one control while the intro is up
       if (e.key === "Tab") {
         e.preventDefault();
         buttonRef.current?.focus();
@@ -93,33 +103,56 @@ export default function IntroGate() {
       }
     };
     window.addEventListener("keydown", onKey);
+    // the gate works from here on, so the head script's 6 s safety removal can stand down
+    html.classList.add("js-on");
     return () => {
-      cancelled = true;
+      window.clearTimeout(timer.current);
       window.removeEventListener("keydown", onKey);
+      // unmounted mid-wipe: never leave the page hidden behind a gate that is gone
+      if (leaving.current && html.getAttribute("data-intro") === "show") {
+        html.setAttribute("data-intro", "done");
+        const m = document.getElementById("main");
+        m?.removeAttribute("aria-hidden");
+        if (m) m.inert = false;
+        markReady();
+      }
       liquidRef.current?.destroy();
       liquidRef.current = null;
     };
   }, [enter]);
 
   return (
-    <div id="intro" ref={rootRef} role="dialog" aria-modal="true" aria-label="Welcome" onClick={enter}>
+    <div
+      id="intro"
+      ref={rootRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Welcome"
+      onClick={(e) => enter(e.clientX, e.clientY)}
+    >
       <canvas ref={canvasRef} className="intro-gl" aria-hidden="true" />
-      <div className="intro-still" aria-hidden="true">
-        SP
-      </div>
-      <p className="intro-c intro-tl" aria-hidden="true">
-        {intro.name}
+      <canvas ref={grainRef} className="intro-grain" aria-hidden="true" />
+      <div className="intro-still" aria-hidden="true" />
+      <p className="intro-strip" aria-hidden="true">
+        {introWords.map((w) => (
+          <span key={w}>{w}</span>
+        ))}
       </p>
-      <p className="intro-c intro-tr" aria-hidden="true">
-        {intro.index}
-      </p>
-      <p className="intro-c intro-bl" aria-hidden="true">
-        {intro.tagline}
-      </p>
-      <button ref={buttonRef} type="button" className="intro-enter" onClick={(e) => (e.stopPropagation(), enter())}>
-        <span className="intro-go">Enter</span>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="intro-enter"
+        onClick={(e) => {
+          e.stopPropagation();
+          // a keyboard "click" reports 0,0: open from the centre instead
+          enter(e.detail ? e.clientX : undefined, e.detail ? e.clientY : undefined);
+        }}
+      >
+        Enter
         <small>or press Enter</small>
       </button>
+      <div className="intro-fade" aria-hidden="true" />
+      <div className="intro-wipe" aria-hidden="true" />
     </div>
   );
 }
