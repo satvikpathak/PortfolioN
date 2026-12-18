@@ -73,7 +73,6 @@ function trackLoading(el: HTMLElement | null) {
  */
 export default function IntroGate() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const grainRef = useRef<HTMLCanvasElement>(null);
   const liquidRef = useRef<Liquid | null>(null);
   const leaving = useRef(false);
   const timer = useRef(0);
@@ -129,10 +128,10 @@ export default function IntroGate() {
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) showStill();
-    else if (canvasRef.current && grainRef.current) {
+    else if (canvasRef.current) {
       let liquid: Liquid | null = null;
       try {
-        liquid = startLiquid(canvasRef.current, grainRef.current, () => {
+        liquid = startLiquid(canvasRef.current, () => {
           liquidRef.current = null;
           showStill();
         });
@@ -191,7 +190,6 @@ export default function IntroGate() {
       onClick={(e) => enter(e.clientX, e.clientY)}
     >
       <canvas ref={canvasRef} className="intro-gl" aria-hidden="true" />
-      <canvas ref={grainRef} className="intro-grain" aria-hidden="true" />
       <div className="intro-still" aria-hidden="true" />
       <p className="intro-strip" aria-hidden="true">
         {introWords.map((w) => (
