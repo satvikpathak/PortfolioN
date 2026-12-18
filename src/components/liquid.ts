@@ -1,183 +1,413 @@
 /**
- * Liquid-silver monogram: one full-screen triangle and a fragment shader. The mark is drawn once into a blurred
- * height map; the shader warps it with flowing noise and the pointer, then lights it like polished metal.
+ * Intro centrepiece: an uneven, saddle-warped silver ring, raymarched at low resolution, pushed around by a small
+ * GPU fluid simulation that follows the pointer, and shown through a CSS blur for a soft-lens look. Film grain sits
+ * on a second canvas. Plain WebGL1; the fluid needs half-float render targets and is skipped where they are missing.
+ *
+ * Fluid: velocity and dye live in half-float textures. Each frame the pointer's motion is splatted in, velocity is
+ * advected, made divergence-free with a few Jacobi pressure iterations, and the dye is advected by it. The final pass
+ * samples the ring image displaced along the velocity (the smear) and lifts it toward bright silver where dye is.
  */
-const VS = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
-const FS = `precision highp float;
-uniform sampler2D m;uniform vec2 res,mo,vel;uniform float t,en;
-float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float nz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*nz(p);p*=2.03;a*=.5;}return v;}
-float M(vec2 uv){return texture2D(m,vec2(uv.x,1.-uv.y)).r;}
+const VS = "attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0,1);}";
+
+const RING = `precision highp float;varying vec2 v;
+uniform vec2 R;uniform float T,V;uniform vec2 M;
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float map(vec3 p){
+ p.yz*=rot(1.05+M.y*.05);
+ p.xz*=rot(T*.025+M.x*.06);
+ p.xy*=rot(.5);
+ float a=atan(p.z,p.x);
+ p.y-=.42*sin(a+T*.08)+.12*sin(a*3.-T*.12)*(1.+V*.15);
+ float rad=1.05+.10*sin(a*2.+T*.06);
+ float th=.36+.11*sin(a+1.7)+.04*sin(a*4.+T*.15);
+ vec2 q=vec2(length(p.xz)-rad,p.y);
+ return (length(q)-th)*.55;
+}
+vec3 nrm(vec3 p){vec2 e=vec2(.002,0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}
 void main(){
- vec2 uv=gl_FragCoord.xy/res,asp=vec2(res.x/res.y,1.);
- vec2 d=(uv-mo)*asp;float f=exp(-dot(d,d)*9.);
- vec2 q=vec2(fbm(uv*2.2+t*.06),fbm(uv*2.2+7.3-t*.05))-.5;
- vec2 p=uv+q*.11-vel*f*1.1-d/asp*f*.12;
- p+=vec2(sin(p.y*9.+t*.8),cos(p.x*7.-t*.7))*.006;
- float h=M(p);
- vec2 e=vec2(7./res.x,0.),e2=vec2(0.,7./res.y);
- float gx=(M(p+e)-M(p-e))+.5*(M(p+2.*e)-M(p-2.*e)),gy=(M(p+e2)-M(p-e2))+.5*(M(p+2.*e2)-M(p-2.*e2));
- vec3 n=normalize(vec3(-gx*4.2,-gy*4.2,1.));
- vec3 rf=reflect(vec3(0.,0.,-1.),n);
- float sky=.5+.5*sin(3.4*(rf.y+.45*rf.x)+(fbm(p*1.6+t*.05)-.5)*2.2+1.2);
- float spec=pow(max(dot(n,normalize(vec3(-.45,.55,.7))),0.),18.);
- float lum=clamp(.06+.78*sky+.8*spec-.35*(1.-n.z)+.12*h,0.,1.);lum=smoothstep(.06,.92,lum);
- vec3 silver=mix(vec3(.07,.075,.08),vec3(.95,.955,.96),lum);
- float a=smoothstep(.03,.45,h);
- vec3 bg=vec3(.043)*(1.-.35*length((uv-.5)*asp));
- vec3 col=mix(bg,silver,a);
- col+=(h21(gl_FragCoord.xy+t)-.5)*.035;
- float rad=en*2.2;col=mix(vec3(.953,.949,.937),col,smoothstep(rad-.08,rad,length(d)));
- gl_FragColor=vec4(col,1.);}`;
+ vec2 uv=(v-.5)*vec2(R.x/R.y,1.);
+ vec3 ro=vec3(0,0,4.15),rd=normalize(vec3(uv,-1.35));
+ float t=0.,d;bool hit=false;
+ for(int i=0;i<90;i++){d=map(ro+rd*t);if(d<.001){hit=true;break;}t+=d;if(t>10.)break;}
+ float col=.085+.035*(1.-length(uv)*.8);
+ if(hit){
+  vec3 p=ro+rd*t,n=nrm(p);
+  vec3 L=normalize(vec3(-.4,.75,.55));
+  float dif=clamp(dot(n,L)*.6+.4,0.,1.);
+  float spec=pow(max(dot(reflect(rd,n),L),0.),6.);
+  float fr=pow(1.-max(dot(-rd,n),0.),2.5);
+  float occ=clamp(map(p+n*.25)/.25*.55+.45,0.,1.);
+  col=clamp(dif*dif*.95*occ+spec*.35-fr*.55,0.,1.);
+  col=mix(.06,.97,smoothstep(.02,.36,col));
+ }
+ gl_FragColor=vec4(col,col,col,1);
+}`;
+
+const ADVECT = `precision highp float;varying vec2 v;
+uniform sampler2D vel,src;uniform vec2 tx;uniform float dt,keep;
+void main(){vec2 c=v-dt*texture2D(vel,v).xy*tx;gl_FragColor=keep*texture2D(src,c);}`;
+
+const SPLAT = `precision highp float;varying vec2 v;
+uniform sampler2D src;uniform vec2 pt;uniform vec3 val;uniform float rad,asp;
+void main(){vec2 d=v-pt;d.x*=asp;float g=exp(-dot(d,d)/rad);gl_FragColor=texture2D(src,v)+vec4(val*g,0.);}`;
+
+const DIV = `precision highp float;varying vec2 v;uniform sampler2D vel;uniform vec2 tx;
+void main(){
+ float l=texture2D(vel,v-vec2(tx.x,0)).x,r=texture2D(vel,v+vec2(tx.x,0)).x;
+ float b=texture2D(vel,v-vec2(0,tx.y)).y,t=texture2D(vel,v+vec2(0,tx.y)).y;
+ gl_FragColor=vec4(.5*(r-l+t-b),0,0,1);}`;
+
+const JACOBI = `precision highp float;varying vec2 v;uniform sampler2D pr,dv;uniform vec2 tx;
+void main(){
+ float l=texture2D(pr,v-vec2(tx.x,0)).x,r=texture2D(pr,v+vec2(tx.x,0)).x;
+ float b=texture2D(pr,v-vec2(0,tx.y)).x,t=texture2D(pr,v+vec2(0,tx.y)).x;
+ gl_FragColor=vec4((l+r+b+t-texture2D(dv,v).x)*.25,0,0,1);}`;
+
+const GRAD = `precision highp float;varying vec2 v;uniform sampler2D pr,vel;uniform vec2 tx;
+void main(){
+ float l=texture2D(pr,v-vec2(tx.x,0)).x,r=texture2D(pr,v+vec2(tx.x,0)).x;
+ float b=texture2D(pr,v-vec2(0,tx.y)).x,t=texture2D(pr,v+vec2(0,tx.y)).x;
+ gl_FragColor=vec4(texture2D(vel,v).xy-.5*vec2(r-l,t-b),0,1);}`;
+
+const BLUR = `precision highp float;varying vec2 v;uniform sampler2D src;uniform vec2 dir;
+void main(){
+ vec4 c=texture2D(src,v)*.1964;
+ c+=(texture2D(src,v+dir*1.4118)+texture2D(src,v-dir*1.4118))*.2969;
+ c+=(texture2D(src,v+dir*3.2941)+texture2D(src,v-dir*3.2941))*.0945;
+ c+=(texture2D(src,v+dir*5.1765)+texture2D(src,v-dir*5.1765))*.0104;
+ gl_FragColor=c;}`;
+
+const FINAL = `precision highp float;varying vec2 v;
+uniform sampler2D ring,vel,dye;uniform vec2 tx;uniform float F,W,on;
+void main(){
+ vec2 u=texture2D(vel,v).xy*tx;
+ float c=texture2D(ring,v-u*W*on).r;
+ float d=on*texture2D(dye,v).x;
+ c=mix(c,.06,smoothstep(.18,.42,d));
+ float bg=.085;
+ gl_FragColor=vec4(vec3(mix(bg,c,F)),1);
+}`;
+
+/** Internal resolution relative to CSS pixels: the CSS blur hides it and keeps the raymarch cheap. */
+const SCALE = 0.3;
+/** Fluid grid, short side. */
+const SIM = 128;
 
 export interface Liquid {
-  /** Start the white flood from the pointer; resolves when the screen is covered. */
-  flood(): Promise<void>;
   destroy(): void;
 }
 
-/** Returns null when WebGL is unavailable, so the caller can show the static fallback. */
-export function startLiquid(canvas: HTMLCanvasElement, text: string, font: string, onLost: () => void): Liquid | null {
-  const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: false });
-  if (!gl) return null;
-  const compile = (type: number, src: string) => {
-    const s = gl.createShader(type)!;
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    return s;
-  };
-  const prog = gl.createProgram()!;
-  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
-  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
-  gl.useProgram(prog);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(prog, "p");
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = Object.fromEntries(["m", "res", "mo", "vel", "t", "en"].map((k) => [k, gl.getUniformLocation(prog, k)]));
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+type Target = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 
-  const mask = document.createElement("canvas");
-  const mc = mask.getContext("2d")!;
-  let W = 0;
-  let H = 0;
-  const size = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    W = window.innerWidth;
-    H = window.innerHeight;
-    canvas.width = Math.round(W * dpr);
-    canvas.height = Math.round(H * dpr);
-    gl.viewport(0, 0, canvas.width, canvas.height);
-    mask.width = Math.round(W * 0.5);
-    mask.height = Math.round(H * 0.5);
-    mc.fillStyle = "#000";
-    mc.fillRect(0, 0, mask.width, mask.height);
-    const fs = Math.min(mask.width * 0.44, mask.height * 0.78);
-    mc.font = `italic 900 ${fs}px ${font}`;
-    mc.textAlign = "center";
-    mc.textBaseline = "middle";
-    const blur = fs * 0.06;
-    mc.fillStyle = "#fff";
-    mc.save();
-    mc.translate(mask.width / 2, mask.height * 0.52);
-    mc.scale(1, 1.08);
-    if (typeof mc.filter === "string") {
-      mc.filter = `blur(${blur}px)`;
-      mc.fillText(text, 0, 0);
-      mc.filter = "none";
-    } else {
-      // Safari before 18 has no ctx.filter: draw the text far off-canvas and keep only its blurred shadow.
-      // shadowBlur is about twice the Gaussian sigma; three passes rebuild the solid core.
-      const off = mask.width * 4;
-      mc.shadowColor = "#fff";
-      mc.shadowBlur = blur * 2;
-      mc.shadowOffsetX = off;
-      for (let i = 0; i < 3; i++) mc.fillText(text, -off, 0);
-    }
-    mc.restore();
+/** Returns null when WebGL or the ring shader is unavailable, so the caller shows the still image. */
+export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement, onLost: () => void): Liquid | null {
+  const gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: false });
+  if (!gl) return null;
+  const program = (fs: string) => {
+    const mk = (type: number, src: string) => {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return s;
+    };
+    const pr = gl.createProgram()!;
+    gl.attachShader(pr, mk(gl.VERTEX_SHADER, VS));
+    gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(pr, 0, "p");
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    const cache = new Map<string, WebGLUniformLocation | null>();
+    return {
+      pr,
+      u: (n: string) => {
+        if (!cache.has(n)) cache.set(n, gl.getUniformLocation(pr, n));
+        return cache.get(n)!;
+      },
+    };
+  };
+  const ring = program(RING);
+  const fin = program(FINAL);
+  const blur = program(BLUR);
+  if (!ring || !fin || !blur) return null;
+  const advect = program(ADVECT);
+  const splat = program(SPLAT);
+  const div = program(DIV);
+  const jacobi = program(JACOBI);
+  const grad = program(GRAD);
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const half = gl.getExtension("OES_texture_half_float");
+  const halfLinear = gl.getExtension("OES_texture_half_float_linear");
+  const make = (w: number, h: number, type: number, filter: number): Target | null => {
+    const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, gl.LUMINANCE, gl.UNSIGNED_BYTE, mask);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!ok) {
+      gl.deleteTexture(tex);
+      gl.deleteFramebuffer(fb);
+      return null;
+    }
+    gl.clearColor(0, 0, 0, 1);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fb, w, h };
+  };
+  const free = (t: Target | null) => {
+    if (!t) return;
+    gl.deleteTexture(t.tex);
+    gl.deleteFramebuffer(t.fb);
+  };
+
+  let ringT: Target | null = null;
+  let tmpT: Target | null = null;
+  let fluid: { vel: [Target, Target]; dye: [Target, Target]; prs: [Target, Target]; dv: Target } | null = null;
+  const gx = grain.getContext("2d");
+  const size = () => {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    canvas.width = Math.max(32, Math.round(W * 1.08 * SCALE));
+    canvas.height = Math.max(32, Math.round(H * 1.08 * SCALE));
+    grain.width = W;
+    grain.height = H;
+    free(ringT);
+    free(tmpT);
+    ringT = make(canvas.width, canvas.height, gl.UNSIGNED_BYTE, gl.LINEAR);
+    tmpT = make(canvas.width, canvas.height, gl.UNSIGNED_BYTE, gl.LINEAR);
+    if (fluid) [...fluid.vel, ...fluid.dye, ...fluid.prs, fluid.dv].forEach(free);
+    fluid = null;
+    if (half && advect && splat && div && jacobi && grad) {
+      const k = SIM / Math.min(canvas.width, canvas.height);
+      const sw = Math.round(canvas.width * k);
+      const shh = Math.round(canvas.height * k);
+      const f = halfLinear ? gl.LINEAR : gl.NEAREST;
+      const t = () => make(sw, shh, half.HALF_FLOAT_OES, f);
+      const all = [t(), t(), t(), t(), t(), t(), t()];
+      if (all.every(Boolean)) {
+        const [a, b, c, d, e, g, h] = all as Target[];
+        fluid = { vel: [a, b], dye: [c, d], prs: [e, g], dv: h };
+      } else all.forEach(free);
+    }
   };
   size();
   window.addEventListener("resize", size);
 
-  let mx = W / 2;
-  let my = H / 2;
+  // a few pre-made noise tiles, drawn at random offsets every other frame
+  const tiles: HTMLCanvasElement[] = [];
+  for (let k = 0; k < 6; k++) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const x = c.getContext("2d")!;
+    const im = x.createImageData(256, 256);
+    for (let i = 0; i < im.data.length; i += 4) {
+      const val = Math.random() * 255;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = val;
+      im.data[i + 3] = 255;
+    }
+    x.putImageData(im, 0, 0);
+    tiles.push(c);
+  }
+
+  // pointer: smoothed tilt, a speed that stirs the ring, and the motion since the last frame for the fluid
+  let mx = 0;
+  let my = 0;
+  let sx = 0;
+  let sy = 0;
+  let vel = 0;
+  let px = -1;
+  let py = -1;
+  let dx = 0;
+  let dy = 0;
   const onMove = (e: PointerEvent) => {
-    mx = e.clientX;
-    my = e.clientY;
+    if (px >= 0) {
+      dx += e.clientX - px;
+      dy += e.clientY - py;
+      vel = Math.min(1, vel + Math.hypot(e.clientX - px, e.clientY - py) / 400);
+    }
+    px = e.clientX;
+    py = e.clientY;
+    mx = px / window.innerWidth - 0.5;
+    my = py / window.innerHeight - 0.5;
   };
   window.addEventListener("pointermove", onMove, { passive: true });
 
-  let sx = 0.5;
-  let sy = 0.5;
-  let vx = 0;
-  let vy = 0;
-  let enter = 0;
-  let flooding: (() => void) | null = null;
-  let raf = 0;
-  const t0 = performance.now();
-  const frame = (now: number) => {
-    const nx = sx + (mx / W - sx) * 0.08;
-    const ny = sy + (1 - my / H - sy) * 0.08;
-    vx += ((nx - sx) * 6 - vx) * 0.15;
-    vy += ((ny - sy) * 6 - vy) * 0.15;
-    sx = nx;
-    sy = ny;
-    if (flooding) {
-      enter = Math.min(1, enter + 0.022);
-      if (enter >= 1) {
-        const done = flooding;
-        flooding = null;
-        done();
-      }
-    }
-    gl.uniform2f(U.res, canvas.width, canvas.height);
-    gl.uniform2f(U.mo, sx, sy);
-    gl.uniform2f(U.vel, vx, vy);
-    gl.uniform1f(U.t, (now - t0) / 1000);
-    gl.uniform1f(U.en, enter * enter);
-    gl.uniform1i(U.m, 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    raf = requestAnimationFrame(frame);
+  const draw = (p: { pr: WebGLProgram }, out: Target | null, w: number, h: number) => {
+    gl.useProgram(p.pr);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
+    gl.viewport(0, 0, w, h);
   };
-  raf = requestAnimationFrame(frame);
-
-  let destroyed = false;
-  let isLost = false;
-  // GPU reset or too many contexts: stop drawing, finish any flood, and let the caller show the still mark.
-  const lost = () => {
-    cancelAnimationFrame(raf);
-    isLost = true;
-    if (destroyed) return;
-    if (flooding) {
-      const done = flooding;
-      flooding = null;
-      done();
+  const bind = (unit: number, t: Target) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    return unit;
+  };
+  const step = (dt: number) => {
+    if (!fluid) return;
+    const F = fluid;
+    const w = F.vel[0].w;
+    const h = F.vel[0].h;
+    const tx: [number, number] = [1 / w, 1 / h];
+    // pointer motion in, as a velocity splat plus dye where it passed
+    if (px >= 0 && (dx || dy)) {
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const pt: [number, number] = [(px + 0.04 * W) / (1.08 * W), 1 - (py + 0.04 * H) / (1.08 * H)];
+      const cap = (n: number) => Math.max(-60, Math.min(60, n));
+      const fx = cap((dx / W) * w * 3);
+      const fy = cap((-dy / H) * h * 3);
+      const amt = Math.min(1, Math.hypot(dx, dy) / 60);
+      for (const [pair, val] of [
+        [F.vel, [fx, fy, 0]],
+        [F.dye, [amt * 1.4, 0, 0]],
+      ] as [[Target, Target], number[]][]) {
+        draw(splat!, pair[1], w, h);
+        gl.uniform1i(splat!.u("src"), bind(0, pair[0]));
+        gl.uniform2f(splat!.u("pt"), pt[0], pt[1]);
+        gl.uniform3f(splat!.u("val"), val[0], val[1], val[2]);
+        gl.uniform1f(splat!.u("rad"), 0.0028);
+        gl.uniform1f(splat!.u("asp"), w / h);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        pair.reverse();
+      }
+      dx = 0;
+      dy = 0;
     }
+    // advect velocity by itself
+    draw(advect!, F.vel[1], w, h);
+    gl.uniform1i(advect!.u("vel"), bind(0, F.vel[0]));
+    gl.uniform1i(advect!.u("src"), bind(1, F.vel[0]));
+    gl.uniform2f(advect!.u("tx"), tx[0], tx[1]);
+    gl.uniform1f(advect!.u("dt"), dt);
+    gl.uniform1f(advect!.u("keep"), 0.97);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    F.vel.reverse();
+    // project: divergence, pressure, subtract the gradient
+    draw(div!, F.dv, w, h);
+    gl.uniform1i(div!.u("vel"), bind(0, F.vel[0]));
+    gl.uniform2f(div!.u("tx"), tx[0], tx[1]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (let i = 0; i < 14; i++) {
+      draw(jacobi!, F.prs[1], w, h);
+      gl.uniform1i(jacobi!.u("pr"), bind(0, F.prs[0]));
+      gl.uniform1i(jacobi!.u("dv"), bind(1, F.dv));
+      gl.uniform2f(jacobi!.u("tx"), tx[0], tx[1]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      F.prs.reverse();
+    }
+    draw(grad!, F.vel[1], w, h);
+    gl.uniform1i(grad!.u("pr"), bind(0, F.prs[0]));
+    gl.uniform1i(grad!.u("vel"), bind(1, F.vel[0]));
+    gl.uniform2f(grad!.u("tx"), tx[0], tx[1]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    F.vel.reverse();
+    // dye follows the flow and fades
+    draw(advect!, F.dye[1], w, h);
+    gl.uniform1i(advect!.u("vel"), bind(0, F.vel[0]));
+    gl.uniform1i(advect!.u("src"), bind(1, F.dye[0]));
+    gl.uniform2f(advect!.u("tx"), tx[0], tx[1]);
+    gl.uniform1f(advect!.u("dt"), dt);
+    gl.uniform1f(advect!.u("keep"), 0.985);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    F.dye.reverse();
+  };
+
+  const t0 = performance.now();
+  let last = t0;
+  let f = 0;
+  let raf = 0;
+  const loop = (now: number) => {
+    const t = (now - t0) / 1000;
+    const dt = Math.min(1 / 30, (now - last) / 1000);
+    last = now;
+    sx += (mx - sx) * 0.035;
+    sy += (my - sy) * 0.035;
+    vel *= 0.96;
+    if (!ringT) return;
+    draw(ring, ringT, ringT.w, ringT.h);
+    gl.uniform2f(ring.u("R"), ringT.w, ringT.h);
+    gl.uniform1f(ring.u("T"), t);
+    gl.uniform2f(ring.u("M"), sx, -sy);
+    gl.uniform1f(ring.u("V"), vel);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // the ring alone goes out of focus (two separable passes); the ink drawn later stays sharper
+    if (tmpT) {
+      const spread = Math.max(1, canvas.height / 170);
+      draw(blur, tmpT, tmpT.w, tmpT.h);
+      gl.uniform1i(blur.u("src"), bind(0, ringT));
+      gl.uniform2f(blur.u("dir"), spread / ringT.w, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      draw(blur, ringT, ringT.w, ringT.h);
+      gl.uniform1i(blur.u("src"), bind(0, tmpT));
+      gl.uniform2f(blur.u("dir"), 0, spread / ringT.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    step(dt);
+    draw(fin, null, canvas.width, canvas.height);
+    gl.uniform1i(fin.u("ring"), bind(0, ringT));
+    if (fluid) {
+      gl.uniform1i(fin.u("vel"), bind(1, fluid.vel[0]));
+      gl.uniform1i(fin.u("dye"), bind(2, fluid.dye[0]));
+      gl.uniform2f(fin.u("tx"), 1 / fluid.vel[0].w, 1 / fluid.vel[0].h);
+    } else {
+      gl.uniform1i(fin.u("vel"), 0);
+      gl.uniform1i(fin.u("dye"), 0);
+    }
+    gl.uniform1f(fin.u("on"), fluid ? 1 : 0);
+    gl.uniform1f(fin.u("W"), 0.006);
+    // the ring fades up out of the dark over the first second and a half
+    const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
+    gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (gx && (f++ & 1) === 0) {
+      gx.fillStyle = gx.createPattern(tiles[(Math.random() * tiles.length) | 0], "repeat")!;
+      gx.save();
+      gx.translate(-Math.random() * 256, -Math.random() * 256);
+      gx.fillRect(0, 0, grain.width + 256, grain.height + 256);
+      gx.restore();
+    }
+    raf = requestAnimationFrame(loop);
+  };
+  raf = requestAnimationFrame(loop);
+
+  let lost = false;
+  // nothing to draw for a hidden tab
+  const onVis = () => {
+    cancelAnimationFrame(raf);
+    if (!document.hidden && !lost) {
+      last = performance.now();
+      raf = requestAnimationFrame(loop);
+    }
+  };
+  document.addEventListener("visibilitychange", onVis);
+
+  const destroy = () => {
+    cancelAnimationFrame(raf);
+    canvas.removeEventListener("webglcontextlost", onCtxLost);
+    document.removeEventListener("visibilitychange", onVis);
+    window.removeEventListener("resize", size);
+    window.removeEventListener("pointermove", onMove);
+    if (!lost) gl.getExtension("WEBGL_lose_context")?.loseContext();
+  };
+  // GPU reset or too many contexts: stop and let the caller show the still image
+  const onCtxLost = () => {
+    lost = true;
+    destroy();
     onLost();
   };
-  canvas.addEventListener("webglcontextlost", lost);
+  canvas.addEventListener("webglcontextlost", onCtxLost);
 
-  return {
-    flood: () => new Promise<void>((resolve) => (isLost ? resolve() : (flooding = resolve))),
-    destroy: () => {
-      destroyed = true;
-      cancelAnimationFrame(raf);
-      canvas.removeEventListener("webglcontextlost", lost);
-      window.removeEventListener("resize", size);
-      window.removeEventListener("pointermove", onMove);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
-    },
-  };
+  return { destroy };
 }

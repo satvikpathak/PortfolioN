@@ -95,20 +95,29 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
         // start where the pointer is, not at the corner
         seen = true;
         fx = mx + 28;
-        fy = my;
+        fy = my - 200;
         lastX = mx;
       }
     };
     const tick = () => {
       const el = box.current;
       if (el) {
-        fx += (mx + 28 - fx) * 0.12;
-        fy += (my - el.offsetHeight / 2 - fy) * 0.12;
+        // above-right of the pointer; flip below when there is no room above, to the left near the right edge
+        const bw = el.offsetWidth;
+        const bh = el.offsetHeight;
+        let tx = mx + 28;
+        let ty = my - bh - 24;
+        if (ty < 8) ty = my + 24;
+        if (tx + bw > window.innerWidth - 8) tx = mx - 28 - bw;
+        tx = Math.max(8, Math.min(tx, window.innerWidth - bw - 8));
+        ty = Math.max(8, Math.min(ty, window.innerHeight - bh - 8));
+        fx += (tx - fx) * 0.12;
+        fy += (ty - fy) * 0.12;
         const rot = Math.max(-8, Math.min(8, (mx - lastX) * 0.4));
         lastX += (mx - lastX) * 0.2;
         el.style.transform = `translate3d(${fx}px,${fy}px,0) rotate(${rot}deg)`;
         // settled: sleep until the pointer moves again
-        if (Math.abs(mx + 28 - fx) < 0.3 && Math.abs(my - el.offsetHeight / 2 - fy) < 0.3 && Math.abs(mx - lastX) < 0.3) {
+        if (Math.abs(tx - fx) < 0.3 && Math.abs(ty - fy) < 0.3 && Math.abs(mx - lastX) < 0.3) {
           running = false;
           return;
         }
