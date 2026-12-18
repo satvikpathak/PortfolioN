@@ -114,7 +114,7 @@ void main(){
 
 const FINAL = `precision highp float;varying vec2 v;
 uniform sampler2D sharp,soft,vel,dye;uniform vec2 tx,P;uniform float F,W,on,T,asp,spot;
-float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float h2(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 void main(){
  vec2 u=on*texture2D(vel,v).xy*tx;
@@ -134,6 +134,8 @@ void main(){
 
 /** Pixel budget for the sharp render (CSS pixels, device pixel ratio ignored): it is the costly pass. */
 const BUDGET = 900_000;
+/** Phones and tablets: their GPUs pay more per pixel. */
+const BUDGET_TOUCH = 520_000;
 /** Fluid grid, short side. */
 const SIM = 128;
 /** Pyramid depth below half size: more levels, wider blur. */
@@ -203,6 +205,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
   const half = gl.getExtension("OES_texture_half_float");
+  // some browsers only render into half float once this is asked for
+  gl.getExtension("EXT_color_buffer_half_float");
   const halfLinear = gl.getExtension("OES_texture_half_float_linear");
   const make = (w: number, h: number, type: number, filter: number): Target | null => {
     const tex = gl.createTexture()!;
@@ -255,16 +259,23 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     fluid = null;
   };
   let broken = false;
+  const budget = window.matchMedia("(pointer: coarse)").matches ? BUDGET_TOUCH : BUDGET;
   const size = () => {
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const scale = Math.min(1, Math.sqrt(BUDGET / (W * H))) * quality;
-    canvas.width = Math.max(32, Math.round(W * scale));
-    canvas.height = Math.max(32, Math.round(H * scale));
-    grain.width = W;
-    grain.height = H;
+    const scale = Math.min(1, Math.sqrt(budget / (W * H))) * quality;
+    const cw = Math.max(32, Math.round(W * scale));
+    const ch = Math.max(32, Math.round(H * scale));
     // the band's on-screen half size: about a third of a wide screen, most of a tall one, with margin either way
     formPx = (W < H ? Math.min(0.4 * W, 0.27 * H) : Math.min(0.38 * W, 0.5 * H)) * scale;
+    if (grain.width !== W || grain.height !== H) {
+      grain.width = W;
+      grain.height = H;
+    }
+    // same render size (a phone's address bar, say): keep the targets and the fluid as they are
+    if (sharpT && cw === canvas.width && ch === canvas.height) return;
+    canvas.width = cw;
+    canvas.height = ch;
     freeAll();
     sharpT = make(canvas.width, canvas.height, gl.UNSIGNED_BYTE, gl.LINEAR);
     let w = canvas.width;
@@ -277,12 +288,11 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       pyramid.push(t);
     }
     broken = !sharpT || pyramid.length < LEVELS + 1;
-    if (half && advect && splat && div && jacobi && grad) {
+    if (half && halfLinear && advect && splat && div && jacobi && grad) {
       const k = SIM / Math.min(canvas.width, canvas.height);
       const sw = Math.round(canvas.width * k);
       const shh = Math.round(canvas.height * k);
-      const f = halfLinear ? gl.LINEAR : gl.NEAREST;
-      const t = () => make(sw, shh, half.HALF_FLOAT_OES, f);
+      const t = () => make(sw, shh, half.HALF_FLOAT_OES, gl.LINEAR);
       const all = [t(), t(), t(), t(), t(), t(), t()];
       if (all.every(Boolean)) {
         const [a, b, c, d, e, g, hh] = all as Target[];
@@ -291,7 +301,11 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     }
   };
   size();
-  window.addEventListener("resize", size);
+  let resized = false;
+  const onResize = () => {
+    resized = true;
+  };
+  window.addEventListener("resize", onResize);
 
   // a few pre-made noise tiles, drawn at random offsets every other frame
   const tiles: HTMLCanvasElement[] = [];
@@ -313,6 +327,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   } catch {
     tiles.length = 0; // out of memory for the tiles: run without grain
   }
+  const patterns = gx ? tiles.map((c) => gx.createPattern(c, "repeat")).filter((x): x is CanvasPattern => !!x) : [];
 
   // pointer: smoothed tilt, the motion since the last frame for the fluid, and a spot strength for the no-fluid case
   let mx = 0;
@@ -335,7 +350,16 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     mx = px / window.innerWidth - 0.5;
     my = py / window.innerHeight - 0.5;
   };
+  const onDown = (e: PointerEvent) => {
+    px = e.clientX;
+    py = e.clientY;
+  };
+  const onOut = (e: PointerEvent) => {
+    if (!e.relatedTarget) px = py = -1;
+  };
   window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("pointerdown", onDown, { passive: true });
+  window.addEventListener("pointerout", onOut, { passive: true });
 
   const draw = (p: { pr: WebGLProgram }, out: Target | null, w: number, h: number) => {
     gl.useProgram(p.pr);
@@ -440,26 +464,41 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   let last = t0;
   let f = 0;
   let raf = 0;
-  let slow = 0;
-  let frames = 0;
+  let winT = 0;
+  let winN = 0;
+  let seen = 0;
   const loop = (now: number) => {
     const t = (now - t0) / 1000;
     const raw = (now - last) / 1000;
     const dt = Math.min(1 / 30, raw);
     last = now;
-    sx += (mx - sx) * 0.035;
-    sy += (my - sy) * 0.035;
+    const ease = 1 - Math.pow(1 - 0.035, dt * 60);
+    sx += (mx - sx) * ease;
+    sy += (my - sy) * ease;
     spot *= Math.pow(0.95, dt * 60);
-    // a device that cannot hold ~28 fps gets a smaller render, twice at most (a 30 fps cap alone does not count)
-    if (raw < 0.25) {
-      frames++;
-      slow = slow * 0.95 + (raw > 0.036 ? 0.05 : 0);
-      if (frames > 45 && slow > 0.6 && quality > 0.6) {
+    // measured in windows of a second and a half: a device under ~28 fps gets a smaller render, twice at most, and
+    // the still image if even that is too slow (a 30 fps cap alone does not count)
+    // (the first frames carry shader warm-up, so they are left out)
+    if (++seen > 10) {
+      winT += Math.min(raw, 1);
+      winN++;
+    }
+    if (winT > 1.5) {
+      const slow = winN / winT < 28;
+      winT = 0;
+      winN = 0;
+      if (slow && quality > 0.6) {
         quality *= 0.75;
-        slow = 0;
-        frames = 0;
         size();
+      } else if (slow) {
+        destroy();
+        onLost();
+        return;
       }
+    }
+    if (resized) {
+      resized = false;
+      size();
     }
     if (broken || !sharpT) {
       // could not allocate the render targets: free everything and show the still image
@@ -505,7 +544,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     }
     gl.uniform1f(fin.u("on"), fluid ? 1 : 0);
     gl.uniform1f(fin.u("W"), 0.06);
-    gl.uniform1f(fin.u("T"), t);
+    gl.uniform1f(fin.u("T"), t % 600);
     gl.uniform1f(fin.u("asp"), canvas.width / canvas.height);
     gl.uniform2f(fin.u("P"), px < 0 ? -9 : px / window.innerWidth, 1 - py / window.innerHeight);
     gl.uniform1f(fin.u("spot"), spot);
@@ -513,8 +552,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
     gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (gx && tiles.length && (f++ & 1) === 0) {
-      gx.fillStyle = gx.createPattern(tiles[(Math.random() * tiles.length) | 0], "repeat")!;
+    if (gx && patterns.length && (f++ & 1) === 0) {
+      gx.fillStyle = patterns[(Math.random() * patterns.length) | 0];
       gx.save();
       gx.translate(-Math.random() * 256, -Math.random() * 256);
       gx.fillRect(0, 0, grain.width + 256, grain.height + 256);
@@ -530,6 +569,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     cancelAnimationFrame(raf);
     if (!document.hidden && !lost) {
       last = performance.now();
+      winT = 0;
+      winN = 0;
       raf = requestAnimationFrame(loop);
     }
   };
@@ -547,8 +588,10 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     cancelAnimationFrame(raf);
     canvas.removeEventListener("webglcontextlost", onCtxLost);
     document.removeEventListener("visibilitychange", onVis);
-    window.removeEventListener("resize", size);
+    window.removeEventListener("resize", onResize);
     window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerdown", onDown);
+    window.removeEventListener("pointerout", onOut);
     if (!lost) gl.getExtension("WEBGL_lose_context")?.loseContext();
   };
   // GPU reset or too many contexts: stop and let the caller show the still image
