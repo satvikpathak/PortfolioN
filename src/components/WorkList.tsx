@@ -70,7 +70,7 @@ function PhoneMedia({ p }: { p: Project }) {
   );
   if (!p.video) return <div className="row-media">{still}</div>;
   return (
-    <div className="row-media" aria-label={`${p.title}: tap to play a short clip`}>
+    <div className="row-media">
       <PixelTransition
         firstContent={still}
         secondContent={live ? <video src={p.video} poster={p.thumb} muted loop playsInline autoPlay preload="none" /> : still}
@@ -80,6 +80,7 @@ function PhoneMedia({ p }: { p: Project }) {
         trigger="click"
         aspectRatio="62.5%"
         className="row-pixel"
+        ariaLabel={`${p.title}: play a short clip`}
         onActiveChange={(on) => setLive(on)}
       />
     </div>
@@ -144,6 +145,7 @@ export default function WorkList() {
         marqueeTextColor="#f3f2ef"
         borderColor="#0b0b0b"
         ariaLabel="Projects"
+        labelTag="h3"
         className="work-menu"
       />
       <WalkthroughDialog

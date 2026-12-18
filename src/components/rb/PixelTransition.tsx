@@ -1,7 +1,7 @@
 /*
  * PixelTransition from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/PixelTransition-TS-CSS). Unchanged.
+ * Added with the shadcn CLI (https://reactbits.dev/r/PixelTransition-TS-CSS). Changed: an ariaLabel prop.
  */
 'use client';
 
@@ -14,6 +14,8 @@ export type PixelTransitionAnimation = 'pop' | 'grow' | 'fade';
 export type PixelTransitionShape = 'square' | 'rounded' | 'circle';
 
 export interface PixelTransitionProps {
+  /** Accessible name for the control. */
+  ariaLabel?: string;
   firstContent: React.ReactNode;
   secondContent: React.ReactNode;
   gridSize?: number;
@@ -77,6 +79,7 @@ function PixelTransition({
   onActiveChange,
   aspectRatio = '100%',
   className = '',
+  ariaLabel,
   style
 }: PixelTransitionProps) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -401,6 +404,7 @@ function PixelTransition({
       style={padded ? style : ({ aspectRatio: ratio, ...style } as React.CSSProperties)}
       tabIndex={0}
       role={hover ? undefined : 'button'}
+      aria-label={ariaLabel}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={onPointerDown}

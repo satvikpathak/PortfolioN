@@ -1,7 +1,7 @@
 /*
  * FlowingMenu from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab.
+ * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab; a labelTag prop renders row labels as headings.
  */
 'use client';
 
@@ -56,6 +56,8 @@ export interface FlowingMenuProps {
   activeIndex?: number;
   onItemClick?: (item: FlowingMenuItem, index: number, event: ReactMouseEvent<HTMLElement>) => void;
   ariaLabel?: string;
+  /** Element for each row's label, e.g. h3 so rows are reachable as headings. */
+  labelTag?: 'span' | 'h2' | 'h3';
   className?: string;
   style?: CSSProperties;
 }
@@ -136,6 +138,7 @@ function FlowingMenu({
   activeIndex,
   onItemClick,
   ariaLabel = 'Menu',
+  labelTag = 'span',
   className = '',
   style
 }: FlowingMenuProps) {
@@ -619,6 +622,7 @@ function FlowingMenu({
   });
 
   const shape = SHAPES.includes(imageShape) ? imageShape : 'pill';
+  const LabelTag = labelTag;
 
   return (
     <nav
@@ -641,9 +645,9 @@ function FlowingMenu({
                 {showIndex ? String(index + 1).padStart(2, '0') : null}
               </span>
               <span className={LABEL}>
-                <span className={LABEL_TEXT} data-intro-line="">
+                <LabelTag className={LABEL_TEXT} data-intro-line="">
                   {item.text}
-                </span>
+                </LabelTag>
                 {active && <span className={DOT} aria-hidden="true" />}
               </span>
               <span className={END} data-intro-fade="" aria-hidden="true">

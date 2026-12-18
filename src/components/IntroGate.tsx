@@ -19,15 +19,23 @@ function trackLoading(el: HTMLElement | null) {
   if (!el) return () => {};
   const imgs = Array.from(document.images).filter((i) => i.loading !== "lazy" && !i.closest("#intro"));
   const tasks: Promise<unknown>[] = [];
-  const pendingImgs = imgs.filter((i) => !i.complete);
-  pendingImgs.forEach((i) =>
-    tasks.push(
-      new Promise((res) => {
-        i.addEventListener("load", res, { once: true });
-        i.addEventListener("error", res, { once: true });
-      }),
-    ),
-  );
+  const unhook: (() => void)[] = [];
+  imgs
+    .filter((i) => !i.complete)
+    .forEach((i) =>
+      tasks.push(
+        new Promise((res) => {
+          const settle = () => {
+            i.removeEventListener("load", settle);
+            i.removeEventListener("error", settle);
+            res(null);
+          };
+          i.addEventListener("load", settle);
+          i.addEventListener("error", settle);
+          unhook.push(settle);
+        }),
+      ),
+    );
   if (document.fonts && document.fonts.status !== "loaded") tasks.push(document.fonts.ready);
   if (!tasks.length) return () => {};
   let alive = true;
@@ -55,6 +63,7 @@ function trackLoading(el: HTMLElement | null) {
   return () => {
     alive = false;
     window.clearTimeout(appear);
+    unhook.forEach((settle) => settle());
   };
 }
 

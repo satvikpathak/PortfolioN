@@ -104,6 +104,8 @@
 
 .flowing-menu__label-text {
   display: block;
+  margin: 0;
+  font: inherit;
 }
 
 .flowing-menu__dot {
