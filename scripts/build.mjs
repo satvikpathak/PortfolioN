@@ -1,6 +1,6 @@
 // Production build with a hash-based CSP for the prerendered pages (see src/lib/security-headers.ts).
 // Pass 1 builds and hashes every inline <script> in the prerendered HTML; pass 2 builds again with the same build id,
-// so next.config.ts puts exactly those hashes in the CSP header. Fails if pass 2's HTML has a script the CSP misses.
+// and PF_CSP_HASHES pointing at them, so next.config.ts puts exactly those hashes in the CSP header. Fails if pass 2's HTML has a script the CSP misses.
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -34,14 +34,12 @@ function build(env) {
 }
 
 const buildId = process.env.PF_BUILD_ID || crypto.randomBytes(12).toString("base64url");
-// an empty list first, so pass 1 never reads a previous build's hashes
-fs.writeFileSync(HASH_FILE, JSON.stringify({ buildId: "", hashes: [] }) + "\n");
 console.log(`\n[csp] pass 1 (build id ${buildId})`);
-build({ PF_BUILD_ID: buildId });
+build({ PF_BUILD_ID: buildId, PF_CSP_HASHES: "" });
 const first = collect();
 fs.writeFileSync(HASH_FILE, JSON.stringify({ buildId, hashes: first.hashes }, null, 2) + "\n");
 console.log(`[csp] ${first.hashes.length} inline script hashes from ${first.files} pages; pass 2`);
-build({ PF_BUILD_ID: buildId });
+build({ PF_BUILD_ID: buildId, PF_CSP_HASHES: HASH_FILE });
 const second = collect();
 const missing = second.hashes.filter((h) => !first.hashes.includes(h));
 if (missing.length) {

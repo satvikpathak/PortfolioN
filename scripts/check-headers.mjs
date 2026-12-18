@@ -49,6 +49,8 @@ function checkPage(label, res, frameOrigins) {
   check(script.includes("'self'") && !(d.get("script-src-elem") || d.get("script-src-attr")), `${label} script-src 'self' (no -elem/-attr overrides)`);
   for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "*", "data:", "http:", "https:"])
     check(!script.includes(bad), `${label} script-src has no ${bad}`, script.includes(bad) ? script.join(" ").slice(0, 120) : "");
+  const extra = script.filter((t) => t !== "'self'" && !/^'sha256-[A-Za-z0-9+/]{43}='$/.test(t));
+  check(extra.length === 0, `${label} script-src is only 'self' and hashes`, extra.join(" "));
   const missing = [...inlineScriptHashes(res.body)].filter((x) => !script.includes(`'${x}'`));
   check(missing.length === 0, `${label} every inline script is allowed by hash`, missing.length ? `${missing.length} missing` : "");
   const eq = (k, want) => {
@@ -80,11 +82,13 @@ async function run(base) {
   const home = await get(base, "/");
   check(home.status === 200, "/ answers 200", String(home.status));
   checkPage("/", home, frameOrigins);
-  const missing = await get(base, "/no-such-page-pf-qa");
-  check(missing.status === 404, "unknown path answers 404", String(missing.status));
-  checkPage("404 page", missing, frameOrigins);
+  for (const p of ["/no-such-page-pf-qa", "/a/b/c", "/missing-pf-qa.html", "/.env"]) {
+    const r = await get(base, p);
+    check(r.status === 404, `${p} answers 404`, String(r.status));
+    checkPage(`404 page ${p}`, r, frameOrigins);
+  }
 
-  const chunk = /<script[^>]+src="(\/_next\/static\/[^"]+\.js)"/.exec(home.body)?.[1];
+  const chunk = /<script[^>]+src="(\/_next\/static\/[^"?]+\.js)(?:\?[^"]*)?"/.exec(home.body)?.[1];
   check(!!chunk, "home references a /_next/static script");
   const fileHeaders = (label, r) => {
     check((r.headers.get("x-content-type-options") || "") === "nosniff", `${label} nosniff`);
@@ -112,7 +116,7 @@ async function run(base) {
     const r = await get(base, p);
     check(r.status === 200, `${p} answers 200`, String(r.status));
   }
-  for (const p of ["/.env", "/.git/config"]) {
+  for (const p of ["/.git/config"]) {
     const r = await get(base, p);
     check(r.status === 404, `${p} is 404`, String(r.status));
   }

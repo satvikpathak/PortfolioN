@@ -98,8 +98,12 @@ export function pageHeaders(opts: { csp: false } | { csp: true; scriptHashes: st
   return out;
 }
 
-/** Page paths: anything outside /_next/ without a dot in it (files and build output all have an extension). */
-export const PAGE_SOURCE = "/:path((?!_next/)[^.]*)";
+/**
+ * Page paths: everything except build output and files with a static-file extension. Unknown paths with a dot
+ * (`/.env`, `/x.php`, `/missing.html`) answer with the HTML 404 page, so they keep the page headers too.
+ */
+export const PAGE_SOURCE =
+  "/:path((?!_next/static/|_next/image)(?!.*\\.(?:js|mjs|css|map|jpe?g|png|webp|avif|gif|svg|ico|mp4|webm|woff2?|ttf|pdf|txt|xml|json)$).*)";
 
 /**
  * Files in public/ have no content hash in their names, so they get a day of fresh cache and then a week of

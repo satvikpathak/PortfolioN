@@ -1,21 +1,26 @@
 import fs from "node:fs";
-import path from "node:path";
 import type { NextConfig } from "next";
-import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD } from "next/constants";
 import { BASE_HEADERS, PAGE_SOURCE, PUBLIC_MEDIA_CACHE, pageHeaders } from "./src/lib/security-headers";
 
-/** Written by scripts/build.mjs after its first pass; used only by the second pass of the same build. */
-const HASH_FILE = path.join(process.cwd(), "csp-hashes.json");
-
+/**
+ * Script hashes for the CSP. scripts/build.mjs sets PF_CSP_HASHES (the file it wrote after pass 1) for pass 2 only,
+ * and the file must name this build's id, so a stale file is never read back.
+ */
 function scriptHashes(): string[] {
+  const file = process.env.PF_CSP_HASHES;
   const id = process.env.PF_BUILD_ID;
-  if (!id || !fs.existsSync(HASH_FILE)) return [];
-  const file = JSON.parse(fs.readFileSync(HASH_FILE, "utf8")) as { buildId: string; hashes: string[] };
-  return file.buildId === id ? file.hashes : [];
+  if (!file || !id || !fs.existsSync(file)) return [];
+  const data = JSON.parse(fs.readFileSync(file, "utf8")) as { buildId: string; hashes: string[] };
+  return data.buildId === id ? data.hashes : [];
 }
 
 export default function config(phase: string): NextConfig {
   const dev = phase === PHASE_DEVELOPMENT_SERVER;
+  // On Vercel only scripts/build.mjs may build: a bare `next build` would ship script-src 'unsafe-inline'.
+  if (phase === PHASE_PRODUCTION_BUILD && process.env.VERCEL && !process.env.PF_BUILD_ID) {
+    throw new Error("Build with `npm run build` (scripts/build.mjs) so the CSP gets its script hashes.");
+  }
   return {
     poweredByHeader: false,
     // The page renders plain <img>; without next/image the optimizer endpoint is only an amplifier.
