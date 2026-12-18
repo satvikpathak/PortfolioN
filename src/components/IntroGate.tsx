@@ -63,7 +63,8 @@ export default function IntroGate() {
         .load(`italic 900 100px ${font}`)
         .catch(() => [])
         .then(() => {
-        if (cancelled) return;
+        // the visitor may already have entered while the font loaded
+        if (cancelled || leaving.current) return;
         const liquid = startLiquid(canvas, "SP", font);
         if (liquid) liquidRef.current = liquid;
         else showStill();

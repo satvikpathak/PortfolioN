@@ -124,15 +124,16 @@ html.ready .ln > span { transform: none; }
 .row h3 { font-size: clamp(30px, 4.6vw, 70px); margin: 0; }
 .row-link { text-decoration: none; }
 .row-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
-.row-link:focus-visible { outline: none; }
+.row-link:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+.row :focus-visible, .walk :focus-visible { outline-color: currentColor; }
 .row-sum { margin: 6px 0 0; max-width: 62ch; color: var(--mute); font-size: 14px; }
 .row-sum strong { color: inherit; font-weight: 600; }
 .row:hover .row-sum, .row:focus-within .row-sum { color: #b9b6b0; }
 .row-thumb { display: none; }
 .row-side { display: grid; justify-items: end; text-align: right; gap: 2px; font: 600 12px var(--font-body); text-transform: uppercase; letter-spacing: 0.03em; }
 .row-kind .k2 { display: none; }
-.row:hover .row-kind .k1, .row:focus-within .row-kind .k1 { display: none; }
-.row:hover .row-kind .k2, .row:focus-within .row-kind .k2 { display: inline; }
+.row:not(.plain):hover .row-kind .k1, .row:not(.plain):focus-within .row-kind .k1 { display: none; }
+.row:not(.plain):hover .row-kind .k2, .row:not(.plain):focus-within .row-kind .k2 { display: inline; }
 .row-year { font-weight: 500; color: var(--mute); text-transform: none; }
 .row-acts { position: relative; z-index: 2; display: flex; gap: 14px; margin-top: 6px; }
 .row-acts button, .row-acts a {
