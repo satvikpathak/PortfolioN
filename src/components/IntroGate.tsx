@@ -34,6 +34,7 @@ export default function IntroGate() {
     const finish = () => {
       const html = document.documentElement;
       html.setAttribute("data-intro", "leaving");
+      document.getElementById("main")?.removeAttribute("aria-hidden");
       markReady();
       // hand keyboard and screen-reader focus to the page itself
       document.getElementById("hero-h")?.focus({ preventScroll: true });
@@ -66,6 +67,8 @@ export default function IntroGate() {
         // the visitor may already have entered while the font loaded
         if (cancelled || leaving.current) return;
         const liquid = startLiquid(canvas, "SP", font, () => {
+          // release its listeners too, then show the still mark
+          liquidRef.current?.destroy();
           liquidRef.current = null;
           showStill();
         });
@@ -73,6 +76,8 @@ export default function IntroGate() {
         else showStill();
       });
     }
+    // Hidden from screen readers while the intro is up; still in the DOM for crawlers and no-JS readers.
+    document.getElementById("main")?.setAttribute("aria-hidden", "true");
     buttonRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (html.getAttribute("data-intro") !== "show") return;
