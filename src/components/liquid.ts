@@ -468,6 +468,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   let winT = 0;
   let winN = 0;
   let seen = 0;
+  let crawl = 0;
   const loop = (now: number) => {
     const t = (now - t0) / 1000;
     const raw = (now - last) / 1000;
@@ -487,16 +488,21 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       winN++;
     }
     if (winT > 1.5) {
-      const slow = winN / winT < 28;
+      const fps = winN / winT;
       winT = 0;
       winN = 0;
-      if (slow && quality > 0.6) {
+      if (fps < 28 && quality > 0.6) {
         quality *= 0.75;
         size();
-      } else if (slow) {
-        destroy();
-        onLost();
-        return;
+      } else {
+        // already at the smallest render: only a sustained crawl (about six seconds under 15 fps) gives up, so a
+        // passing hitch while the page loads never costs the effect
+        crawl = quality > 0.6 || fps >= 15 ? 0 : crawl + 1;
+        if (crawl >= 4) {
+          destroy();
+          onLost();
+          return;
+        }
       }
     }
     if (resized) {
