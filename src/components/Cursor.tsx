@@ -31,7 +31,8 @@ export default function Cursor() {
     let timer = 0;
 
     const on = () => fine.matches && !calm.matches;
-    const hide = () => html.classList.remove("cur-live");
+    // gone (into a frame, out of the window, tab hidden): the native cursor comes back until the mouse moves here again
+    const hide = () => html.classList.remove("cur-live", "has-cursor");
     const place = () => {
       raf = 0;
       el.style.transform = `translate3d(${x}px,${y}px,0)`;
@@ -68,6 +69,7 @@ export default function Cursor() {
       if (e.pointerType !== "mouse" || !on()) return;
       x = e.clientX;
       y = e.clientY;
+      html.classList.add("has-cursor");
       if (!html.classList.contains("cur-live")) {
         html.classList.add("cur-live");
         place();

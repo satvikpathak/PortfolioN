@@ -361,13 +361,15 @@ function FlowingMenu({
       }
       const gap = (b.toTop + b.toBottom) / 2 - (b.top + b.bottom) / 2;
       if (Math.abs(gap) > 2) b.lead = gap > 0 ? 1 : -1;
-      if (reduced) {
+      // a row the pointer has stayed on for a beat is shown in full, even when frames are slow (a busy phone)
+      const due = b.index >= 0 && now - lastGo.current > 160 && (b.toBottom - b.toTop) - (Math.min(b.bottom, b.toBottom) - Math.max(b.top, b.toTop)) > (b.toBottom - b.toTop) * 0.08;
+      if (reduced || due) {
         b.top = b.toTop;
         b.bottom = b.toBottom;
         b.vTop = b.vBottom = 0;
       } else {
         // once the pointer has stayed on a row for a moment, the band hurries to fill it
-        const settle = b.index >= 0 && now - lastGo.current > 60 ? 2 : 1;
+        const settle = b.index >= 0 && now - lastGo.current > 60 ? 3 : 1;
         const omega = ((Math.PI * 2) / s.duration) * settle;
         const fast = omega * (1 + 1.1 * s.stretch);
         const slow = omega * (1 - 0.4 * s.stretch);
@@ -659,8 +661,14 @@ function FlowingMenu({
     if (inside) {
       stopIntro();
       cursor.current.y = y - rect.top;
-      const index = rowAt(y);
+      // the row under the mouse: its title, or the summary or open window beneath it (the band shows on its title)
+      let index = rowAt(y);
+      if (index < 0) {
+        const li = hit.closest('li');
+        index = li && li.parentElement === list ? [...list.children].indexOf(li) : -1;
+      }
       if (index >= 0 && index !== b.index) goTo(index, halfOf(y, index));
+      else if (index < 0 && b.index >= 0) release('bottom');
       else kick();
     } else if (b.index >= 0) {
       release(y <= rect.top ? 'top' : 'bottom');
