@@ -230,7 +230,8 @@ html.ready .ln > span { transform: none; }
   padding: clamp(70px, 12vh, 140px) var(--pad) clamp(16px, 2.4vh, 26px);
 }
 .sec-note { font: 500 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); padding-bottom: 0.7em; }
-.sec-h { font-size: clamp(42px, 7vw, 120px); margin: 0; }
+/* top-aligned: the split heading (clipped, so its baseline is its bottom edge) keeps the plain heading's height */
+.sec-h { font-size: clamp(42px, 7vw, 120px); margin: 0; vertical-align: top; }
 
 /* ---------- work (Flowing Menu rows) ---------- */
 .work-menu { --flowing-menu-row: clamp(76px, 9.5vw, 140px); height: auto !important; overflow: visible !important; border-bottom: 1px solid var(--ink); }
@@ -316,7 +317,9 @@ html.live-full, html.live-full body { overflow: hidden; }
 .row-link { text-decoration: none; }
 .row-link::after { content: ""; position: absolute; inset: 0; z-index: 1; }
 .row-link:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
-.row[data-hot] { transition: background 0.3s; }
+/* paint containment keeps the stretched link (an absolute ::after) from counting as a layout shift when the agents'
+   reveal unclips the list */
+.row[data-hot] { transition: background 0.3s; contain: paint; }
 .row[data-hot]:hover { background: var(--surface-2); }
 
 /* ---------- dialog ---------- */

@@ -39,7 +39,7 @@ const GUIDE = "#e5484d";
  * the slow pace, later sections at the quicker one.
  */
 type Pace = { fly: [number, number]; drag: number; hold: number; reveal: number; tag: number; self: number };
-const SLOW: Pace = { fly: [480, 600], drag: 480, hold: 120, reveal: 420, tag: 1000, self: 1600 };
+const SLOW: Pace = { fly: [560, 700], drag: 560, hold: 140, reveal: 480, tag: 1100, self: 1650 };
 const QUICK: Pace = { fly: [400, 520], drag: 420, hold: 120, reveal: 380, tag: 800, self: 1100 };
 const STAGGER = 40;
 const EXIT = 500;

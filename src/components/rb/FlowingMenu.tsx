@@ -602,7 +602,11 @@ function FlowingMenu({
   const releaseRef = useRef(release);
   releaseRef.current = release;
 
-  // touch screens: the row in the middle of the screen is the live one
+  // touch screens: the row in the middle of the screen is the live one. Keyed by the rendered rows, so replaced
+  // row heads are observed again
+  const rowsKey = items.map((item, index) => `${item.text}-${index}`).join('\n');
+  // after a tap opened a row away from the middle, the middle row takes over again a moment later
+  const settleRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!centreLive) return undefined;
     const list = listRef.current;
@@ -617,9 +621,11 @@ function FlowingMenu({
       const mid = window.innerHeight / 2;
       let best = -1;
       let gap = Infinity;
-      inMiddle.forEach(li => {
-        const index = [...list.children].indexOf(li);
-        const r = li.getBoundingClientRect();
+      // by the row's head, not the whole row: an open live window makes the row tall, and its head can leave the
+      // middle while the row itself still covers it
+      inMiddle.forEach(head => {
+        const index = rows.current.findIndex(r => r?.item === head);
+        const r = head.getBoundingClientRect();
         const d = Math.abs(r.top + r.height / 2 - mid);
         if (index >= 0 && d < gap) {
           gap = d;
@@ -632,28 +638,26 @@ function FlowingMenu({
         if (best !== b.index) goToRef.current(best, down ? 'bottom' : 'top');
       } else if (b.index >= 0) releaseRef.current(down ? 'top' : 'bottom');
     };
-    // two rows in the middle at once: the nearer one changes as the page scrolls, between observer callbacks
+    // the nearer head changes as the page scrolls, between observer callbacks (two heads in the middle, or a row
+    // opened by a tap away from the middle)
     let raf = 0;
+    let settle = 0;
+    settleRef.current = () => {
+      window.clearTimeout(settle);
+      if (io) settle = window.setTimeout(pick, 1500);
+    };
     const onScroll = () => {
-      if (inMiddle.size < 2 || raf) return;
+      window.clearTimeout(settle);
+      if (!io || raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         pick();
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
-    // a tap opens the tapped row; once the finger lifts, the middle row takes over again
-    let tap = 0;
-    const onTapEnd = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch' || !io) return;
-      window.clearTimeout(tap);
-      tap = window.setTimeout(pick, 700);
-    };
-    list.addEventListener('pointerup', onTapEnd);
-    list.addEventListener('pointercancel', onTapEnd);
     const setup = () => {
       const was = !!io;
-      window.clearTimeout(tap);
+      window.clearTimeout(settle);
       io?.disconnect();
       io = null;
       inMiddle.clear();
@@ -669,20 +673,19 @@ function FlowingMenu({
         },
         { rootMargin: '-40% 0px -40% 0px' }
       );
-      [...list.children].forEach(li => io!.observe(li));
+      rows.current.forEach(r => r?.item && io!.observe(r.item));
     };
     setup();
     touch.addEventListener('change', setup);
     return () => {
       io?.disconnect();
       cancelAnimationFrame(raf);
-      window.clearTimeout(tap);
-      list.removeEventListener('pointerup', onTapEnd);
-      list.removeEventListener('pointercancel', onTapEnd);
+      window.clearTimeout(settle);
+      settleRef.current = () => {};
       window.removeEventListener('scroll', onScroll);
       touch.removeEventListener('change', setup);
     };
-  }, [centreLive]);
+  }, [centreLive, rowsKey]);
 
   useIsoLayoutEffect(() => {
     if (!intro || prefersReduced()) return undefined;
@@ -827,9 +830,12 @@ function FlowingMenu({
     else release(halfOf(event.clientY, b.index));
   };
 
+  // touch screens with the middle row live: only a real tap (a click) opens a row; a swipe that starts on a row
+  // must not open it (and load its clip) on the way past
+  const centreTouch = () => centreLive && window.matchMedia('(hover: none), (pointer: coarse)').matches;
   const linkHandlers = (item: FlowingMenuItem, index: number) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.pointerType !== 'touch') return;
+      if (event.pointerType !== 'touch' || centreTouch()) return;
       stopIntro();
       goTo(index, halfOf(event.clientY, index));
     },
@@ -839,11 +845,22 @@ function FlowingMenu({
       goTo(index, 'top');
     },
     onBlur: (event: ReactFocusEvent<HTMLElement>) => {
+      // the middle row decides on touch screens (a tap on the background blurs the link on Android)
+      if (centreTouch()) return;
       const next = event.relatedTarget as Node | null;
       if (next && listRef.current?.contains(next)) return;
       release('bottom');
     },
-    onClick: (event: ReactMouseEvent<HTMLElement>) => settingsRef.current.onItemClick?.(item, index, event)
+    onClick: (event: ReactMouseEvent<HTMLElement>) => {
+      if (centreTouch()) {
+        if (band.current.index !== index) {
+          stopIntro();
+          goTo(index, 'top');
+        }
+        settleRef.current();
+      }
+      settingsRef.current.onItemClick?.(item, index, event);
+    }
   });
 
   const shape = SHAPES.includes(imageShape) ? imageShape : 'pill';
