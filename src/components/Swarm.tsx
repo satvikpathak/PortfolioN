@@ -11,9 +11,11 @@ import { useEffect, useRef, useState } from "react";
  * the next block or leaves. When nothing is building the overlay stops completely (no animation frames).
  *
  * Only with JavaScript, motion allowed and the intro shown: crawlers, reduced motion and no-JS readers get the finished
- * page. Every block also has a failsafe: it is revealed 2.2 s after its section comes into view whatever happens, at once
- * if it takes focus, and quietly if its section leaves the screen before its agents get there. Each block builds once per visit;
- * Replay in the pill rebuilds the section on screen.
+ * page. The pace is readable: on the first screen each beat is about twice as slow as a quick UI animation (fly in,
+ * drag, a short snap, the fill), later sections about 1.4x, with 2-3 selections at once. Every block also has a failsafe:
+ * it is revealed 2.2 s after its section comes into view whatever happens, at once if it takes focus or a press, at once
+ * (no agents) if the page is flicked past at speed, and quietly if its section leaves the screen before its agents get
+ * there. Each block builds once per visit; Replay in the pill rebuilds the section on screen.
  */
 
 // the page's ink and paper, read from the theme (dark arrows on light, light arrows on dark)
@@ -31,17 +33,23 @@ function readTheme() {
 const ACCENT = "#2f6bff";
 const GUIDE = "#e5484d";
 
-const FLY_MIN = 260;
-const FLY_MAX = 420;
-const STAGGER = 26;
-const DRAG = 320;
-const REVEAL = 300;
-const TAG = 600;
-const EXIT = 420;
-/** A block in view and still not built after this long builds itself (unless its agents are mid-drag). */
-const SELF = 600;
-/** ...and after this long it is shown whatever is going on. */
-const FAILSAFE = 1400;
+/**
+ * The beats of one build, in ms: the agents fly in (ease-out), the leader drags the selection, the selection snaps
+ * (a 1 px flash) and holds, then the block fills in from the drag corner and its tag shows. The first screen runs at
+ * the slow pace, later sections at the quicker one.
+ */
+type Pace = { fly: [number, number]; drag: number; hold: number; reveal: number; tag: number; self: number };
+const SLOW: Pace = { fly: [480, 600], drag: 480, hold: 120, reveal: 420, tag: 1000, self: 1600 };
+const QUICK: Pace = { fly: [400, 520], drag: 420, hold: 120, reveal: 380, tag: 800, self: 1100 };
+const STAGGER = 40;
+const EXIT = 500;
+/**
+ * A block in view and still not built after its pace's `self` builds itself (unless its agents are mid-drag); after
+ * this long it is shown whatever is going on.
+ */
+const FAILSAFE = 2200;
+/** Scrolling faster than this (px/s) as a section comes in: it is built at once, without agents. */
+const FLICK = 2500;
 
 /**
  * Paints a waiting block as a wireframe of its own content: a grey bar for every line of text (measured from the
@@ -112,6 +120,7 @@ type Job = {
   squad: number;
   dragAt: number;
   revealAt: number;
+  pace: Pace;
   revealed: boolean;
   queued: boolean;
   bars: number[];
@@ -121,6 +130,7 @@ type Job = {
 };
 
 const outExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+const outCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const inCubic = (t: number) => t * t * t;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -235,6 +245,7 @@ export default function Swarm() {
           squad: -1,
           dragAt: 0,
           revealAt: 0,
+          pace: s.getBoundingClientRect().top < window.innerHeight ? SLOW : QUICK,
           revealed: false,
           queued: false,
           bars: Array.from({ length: 24 }, () => rand(0.35, 0.95)),
@@ -324,7 +335,7 @@ export default function Swarm() {
       try {
         track(
           job.el.animate([{ clipPath: CLIP_FROM[job.corner] }, { clipPath: "inset(0 0 0 0)" }], {
-            duration: REVEAL,
+            duration: job.pace.reveal,
             easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
           }),
         );
@@ -361,31 +372,31 @@ export default function Swarm() {
       const box = () => visibleBox(job.el, W, H);
       let lead = 0;
       squadOf(s).forEach((a, j) => {
-        const dur = rand(FLY_MIN, FLY_MAX) * (phone ? 0.8 : 1);
+        const dur = rand(job.pace.fly[0], job.pace.fly[1]) * (phone ? 0.85 : 1);
         if (j === 0) {
           // the leader goes to the drag corner, then holds the moving corner
           lead = dur;
           go(a, () => {
             const b = box();
             if (clock < job.dragAt) return cornerOf(b, job.corner);
-            const p = inOut(clamp01((clock - job.dragAt) / DRAG));
+            const p = inOut(clamp01((clock - job.dragAt) / job.pace.drag));
             const m = marquee(b, job.corner, p);
             return cornerOf(m, ((job.corner + 2) % 4) as Corner);
-          }, now, 0, dur);
+          }, now, 0, dur, outCubic);
         } else {
           // helpers spread over the growing outline
           const u = job.corner / 4 + (j / per) * 0.9 + rand(-0.03, 0.03);
           go(a, () => {
             const b = box();
-            const p = clock < job.dragAt ? 0.08 : inOut(clamp01((clock - job.dragAt) / DRAG));
+            const p = clock < job.dragAt ? 0.08 : inOut(clamp01((clock - job.dragAt) / job.pace.drag));
             const m = marquee(b, job.corner, Math.max(p, 0.08));
             const [px, py] = onOutline(m, u);
             return [px + 10, py + 8];
-          }, now, j * STAGGER, dur);
+          }, now, j * STAGGER, dur, outCubic);
         }
       });
       job.dragAt = now + lead;
-      job.revealAt = job.dragAt + DRAG;
+      job.revealAt = job.dragAt + job.pace.drag + job.pace.hold;
     };
 
     const next = (s: number, t: number) => {
@@ -396,6 +407,23 @@ export default function Swarm() {
         squadOf(s).forEach((a) => exit(a, t));
       }
     };
+
+    // scroll speed (px/s), smoothed over the last few scroll events
+    let lastScrollY = window.scrollY;
+    let lastScrollT = performance.now();
+    let speed = 0;
+    const onScrollSpeed = () => {
+      const t = performance.now();
+      const dt = t - lastScrollT;
+      if (dt > 0) {
+        const v = (Math.abs(window.scrollY - lastScrollY) / dt) * 1000;
+        speed = dt > 200 ? v : speed * 0.5 + v * 0.5;
+      }
+      lastScrollY = window.scrollY;
+      lastScrollT = t;
+    };
+    const scrollSpeed = (t: number) => (t - lastScrollT > 150 ? 0 : speed);
+    window.addEventListener("scroll", onScrollSpeed, { passive: true });
 
     let raf = 0;
     let running = false;
@@ -412,7 +440,7 @@ export default function Swarm() {
       const s = squadJob.indexOf(j);
       // its agents are already dragging: let them finish, with a hard stop in case frames have stopped
       if (s >= 0 && performance.now() >= j.dragAt) {
-        j.timer = setTimeout(() => reveal(j, true), FAILSAFE - SELF);
+        j.timer = setTimeout(() => reveal(j, true), FAILSAFE - j.pace.self);
         return;
       }
       reveal(j);
@@ -422,13 +450,16 @@ export default function Swarm() {
 
     const enqueue = (list: Job[]) => {
       const t = performance.now();
+      // the page is being flicked at speed: nobody can follow agents, so the blocks just fill in
+      const flick = scrollSpeed(t) > FLICK;
       list.forEach((j) => {
         if (j.revealed || j.queued) return;
+        if (flick) return reveal(j);
         // not rendered at this width (the phone-only headline lines on a desktop, and the reverse): nothing to build
         if (j.el.getClientRects().length === 0) return reveal(j, true);
         j.queued = true;
         queue.push(j);
-        j.timer = setTimeout(() => selfBuild(j), SELF);
+        j.timer = setTimeout(() => selfBuild(j), j.pace.self);
       });
       for (let s = 0; s < SQUADS; s++) if (!squadJob[s] && queue.length) start(s, queue.shift()!, t + s * 90);
       wake();
@@ -458,14 +489,20 @@ export default function Swarm() {
         for (const job of squadJob) {
           if (!job || job.revealed || now < job.dragAt) continue;
           const b = visibleBox(job.el, W, H);
-          const m = marquee(b, job.corner, inOut(clamp01((now - job.dragAt) / DRAG)));
+          const since = now - job.dragAt;
+          const m = marquee(b, job.corner, inOut(clamp01(since / job.pace.drag)));
           drawSkeleton(job, b, m, 1);
-          drawMarquee(m, 1);
+          // the snap: a 1 px flash around the finished selection, for the first part of the hold
+          const snap = since >= job.pace.drag && since < job.pace.drag + 70;
+          drawMarquee(m, 1, snap);
+          drawSize(m, job.corner);
         }
         // after the drag: skeleton fades under the reveal, crosshairs, guide line, tag
         for (let i = fx.length - 1; i >= 0; i--) {
           const job = fx[i];
           const t = now - job.revealAt;
+          const REVEAL = job.pace.reveal;
+          const TAG = job.pace.tag;
           if (t > REVEAL + TAG + 200) {
             fx.splice(i, 1);
             continue;
@@ -569,18 +606,19 @@ export default function Swarm() {
       ctx.restore();
     }
 
-    function drawMarquee(m: Box, alpha: number) {
+    function drawMarquee(m: Box, alpha: number, snap = false) {
       if (alpha <= 0) return;
       const l = Math.round(m.l) + 0.5;
       const t = Math.round(m.t) + 0.5;
       const w = Math.round(m.r - m.l);
       const h = Math.round(m.b - m.t);
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "rgba(47,107,255,0.08)";
+      ctx.fillStyle = snap ? "rgba(47,107,255,0.16)" : "rgba(47,107,255,0.08)";
       ctx.fillRect(l, t, w, h);
       ctx.strokeStyle = ACCENT;
       ctx.lineWidth = 1;
       ctx.strokeRect(l, t, w, h);
+      if (snap) ctx.strokeRect(l - 1, t - 1, w + 2, h + 2);
       // handles: corners and edge midpoints
       ctx.fillStyle = PAPER;
       for (const [hx, hy] of [
@@ -590,6 +628,27 @@ export default function Swarm() {
         ctx.strokeRect(Math.round(hx) - 2.5, Math.round(hy) - 2.5, 5, 5);
       }
       ctx.globalAlpha = 1;
+    }
+
+    // the selection's size, by its moving corner, while it is dragged and held
+    function drawSize(m: Box, corner: Corner) {
+      const w = Math.round(m.r - m.l);
+      const h = Math.round(m.b - m.t);
+      if (w < 12 || h < 8) return;
+      const text = `${w} \u00d7 ${h}`;
+      ctx.save();
+      ctx.font = "500 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      const tw = Math.ceil(ctx.measureText(text).width) + 8;
+      const moving = (corner + 2) % 4;
+      let x = moving === 1 || moving === 2 ? m.r + 6 : m.l - tw - 6;
+      let y = moving >= 2 ? m.b + 6 : m.t - 20;
+      x = Math.min(W - tw - 4, Math.max(4, x));
+      y = Math.min(H - 18, Math.max(navBottom + 4, y));
+      ctx.fillStyle = INK;
+      ctx.fillRect(Math.round(x), Math.round(y), tw, 14);
+      ctx.fillStyle = PAPER;
+      ctx.fillText(text, Math.round(x) + 4, Math.round(y) + 10);
+      ctx.restore();
     }
 
     function drawTag(text: string, x: number, y: number, alpha: number) {
@@ -751,6 +810,7 @@ export default function Swarm() {
       window.removeEventListener("site:ready", onReady);
       reduce.removeEventListener("change", onReduce);
       document.removeEventListener("focusin", onFocus);
+      window.removeEventListener("scroll", onScrollSpeed);
       document.removeEventListener("pointerdown", onFocus, true);
       cancelAnimationFrame(hraf);
       window.removeEventListener("pointermove", onHover);

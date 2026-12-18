@@ -122,8 +122,10 @@ export default function Badge() {
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [phone, setPhone] = useState(false);
-  // the 3D card starts only once the intro has gone: its loop must not take frames from the intro
+  // the 3D card starts only once the intro has gone (its loop must not take frames from the intro) and once the agents
+  // have built its block (it is drawn over the page, so it must not show over the wireframe)
   const [after, setAfter] = useState(false);
+  const [built, setBuilt] = useState(false);
 
   useEffect(() => {
     const html = document.documentElement;
@@ -135,6 +137,19 @@ export default function Badge() {
     if (check()) return;
     const mo = new MutationObserver(() => check() && mo.disconnect());
     mo.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => mo.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const block = ref.current?.closest<HTMLElement>("[data-build]");
+    const check = () => {
+      if (block?.classList.contains("bp-wait")) return false;
+      setBuilt(true);
+      return true;
+    };
+    if (!block || check()) return;
+    const mo = new MutationObserver(() => check() && mo.disconnect());
+    mo.observe(block, { attributes: true, attributeFilter: ["class"] });
     return () => mo.disconnect();
   }, []);
 
@@ -174,9 +189,9 @@ export default function Badge() {
     if (!box || !card || !card.offsetWidth) return null;
     const b = box.getBoundingClientRect();
     const c = card.getBoundingClientRect();
-    // at rest the strap runs under the nav's solid part
+    // the sticky nav: it keeps the pointer over its band, and the card passes under it
     const nav = document.querySelector(".nav")?.getBoundingClientRect();
-    return { x: c.left + c.width / 2, y: b.top, card: card.offsetWidth, hang: c.top - b.top, under: nav ? nav.bottom * 0.7 : 0 };
+    return { x: c.left + c.width / 2, y: b.top, card: card.offsetWidth, hang: c.top - b.top, under: nav ? nav.bottom : 0 };
   }, []);
   const watch = useCallback(() => ref.current, []);
 
@@ -192,7 +207,7 @@ export default function Badge() {
           <span>Products people play</span>
         </small>
       </div>
-      {face && Lanyard && after && (
+      {face && Lanyard && after && built && (
         <Lanyard
           frontImage={face}
           backImage={face}

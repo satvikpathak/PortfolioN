@@ -1,7 +1,7 @@
 /*
  * FlowingMenu from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab; a labelTag prop renders row labels as headings.
+ * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab; a labelTag prop renders row labels as headings; centreLive opens, on touch screens, the band of the row crossing the middle of the screen (one at a time) as the page scrolls; band clips show the row picture first and stay stills under Save-Data.
  */
 'use client';
 
@@ -66,6 +66,11 @@ export interface FlowingMenuProps {
   activeIndex?: number;
   onItemClick?: (item: FlowingMenuItem, index: number, event: ReactMouseEvent<HTMLElement>) => void;
   ariaLabel?: string;
+  /**
+   * Touch screens (no hover): the row crossing the middle fifth of the screen opens its band, with the same wipe, and
+   * plays its clip; it closes as it leaves, so one row is live at a time while scrolling.
+   */
+  centreLive?: boolean;
   /** Element for each row's label, e.g. h3 so rows are reachable as headings. */
   labelTag?: 'span' | 'h2' | 'h3';
   className?: string;
@@ -119,6 +124,11 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
+/** Save-Data: band clips stay stills. */
+const saveData = () =>
+  typeof navigator !== 'undefined' &&
+  !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+
 const prefersReduced = () =>
   typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
 
@@ -146,6 +156,7 @@ function FlowingMenu({
   imageShape = 'pill',
   intro = true,
   activeIndex,
+  centreLive = false,
   onItemClick,
   ariaLabel = 'Menu',
   labelTag = 'span',
@@ -269,7 +280,7 @@ function FlowingMenu({
     playing.current[index] = on;
     node.querySelectorAll('video').forEach(v => {
       if (!on) return v.pause();
-      if (prefersReduced()) return;
+      if (prefersReduced() || saveData()) return;
       if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src;
       v.play().catch(() => {});
     });
@@ -591,6 +602,70 @@ function FlowingMenu({
   const releaseRef = useRef(release);
   releaseRef.current = release;
 
+  // touch screens: the row in the middle of the screen is the live one
+  useEffect(() => {
+    if (!centreLive) return undefined;
+    const list = listRef.current;
+    if (!list) return undefined;
+    const touch = window.matchMedia('(hover: none), (pointer: coarse)');
+    const inMiddle = new Set<Element>();
+    let io: IntersectionObserver | null = null;
+    let lastY = window.scrollY;
+    const pick = () => {
+      const down = window.scrollY >= lastY;
+      lastY = window.scrollY;
+      const mid = window.innerHeight / 2;
+      let best = -1;
+      let gap = Infinity;
+      inMiddle.forEach(li => {
+        const index = [...list.children].indexOf(li);
+        const r = li.getBoundingClientRect();
+        const d = Math.abs(r.top + r.height / 2 - mid);
+        if (index >= 0 && d < gap) {
+          gap = d;
+          best = index;
+        }
+      });
+      const b = band.current;
+      // scrolling down, a row comes up from below and leaves at the top (and the reverse)
+      if (best >= 0) {
+        if (best !== b.index) goToRef.current(best, down ? 'bottom' : 'top');
+      } else if (b.index >= 0) releaseRef.current(down ? 'top' : 'bottom');
+    };
+    // two rows in the middle at once: the nearer one changes as the page scrolls, between observer callbacks
+    let raf = 0;
+    const onScroll = () => {
+      if (inMiddle.size < 2 || raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        pick();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const setup = () => {
+      io?.disconnect();
+      io = null;
+      inMiddle.clear();
+      if (!touch.matches) return;
+      io = new IntersectionObserver(
+        entries => {
+          entries.forEach(e => (e.isIntersecting ? inMiddle.add(e.target) : inMiddle.delete(e.target)));
+          pick();
+        },
+        { rootMargin: '-40% 0px -40% 0px' }
+      );
+      [...list.children].forEach(li => io!.observe(li));
+    };
+    setup();
+    touch.addEventListener('change', setup);
+    return () => {
+      io?.disconnect();
+      cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      touch.removeEventListener('change', setup);
+    };
+  }, [centreLive]);
+
   useIsoLayoutEffect(() => {
     if (!intro || prefersReduced()) return undefined;
     const root = rootRef.current;
@@ -869,7 +944,7 @@ function FlowingMenu({
                       {item.image && (
                         <span className={IMAGE} style={{ backgroundImage: `url(${item.image})` }}>
                           {item.video && copy === 0 && (
-                            <video data-src={item.video} muted loop playsInline preload="none" tabIndex={-1} />
+                            <video data-src={item.video} poster={item.image} muted loop playsInline preload="none" tabIndex={-1} />
                           )}
                         </span>
                       )}

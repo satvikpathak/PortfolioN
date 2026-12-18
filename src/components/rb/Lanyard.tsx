@@ -31,7 +31,10 @@ export interface LayerPlace {
   y: number;
   card: number;
   hang: number;
-  /** At rest the layer is cut this far from the top, so the strap runs under a sticky header; never while held. */
+  /**
+   * The bottom of a sticky header, in px from the top: the header always takes the pointer there, and the card passes
+   * under it (fading in across its lower 30%) except while it is held or has not yet swung back below it.
+   */
   under?: number;
 }
 
@@ -782,16 +785,19 @@ const solvePin = (body: Body, grab: Grab, target: THREE.Vector3) => {
   pushBody(body, r, normal.multiplyScalar(lambda));
 };
 
-const placeHanging = (sim: Simulation, layout: CardLayout, intro: boolean) => {
+// intro: the card starts swung up by `angle` (a quarter turn in the original) and drops into place
+const placeHanging = (sim: Simulation, layout: CardLayout, intro: boolean, angle = Math.PI / 2) => {
   const { nodes, previous, velocities, body, anchor } = sim;
   nodes[0].copy(anchor);
   for (let i = 1; i <= JOINTS; i++) {
     nodes[i].copy(nodes[i - 1]);
-    if (intro) nodes[i].x += sim.rest;
-    else nodes[i].y -= sim.rest;
+    if (intro) {
+      nodes[i].x += sim.rest * Math.sin(angle);
+      nodes[i].y -= sim.rest * Math.cos(angle);
+    } else nodes[i].y -= sim.rest;
   }
   body.quaternion.identity();
-  if (intro) body.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+  if (intro) body.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), angle);
   body.hang.set(0, layout.hangY, 0);
   const offset = scratch.a.copy(body.hang).applyQuaternion(body.quaternion);
   body.position.copy(nodes[JOINTS]).sub(offset);
@@ -944,6 +950,7 @@ const Lanyard = ({
 }: LanyardProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const hitRef = useRef<HTMLDivElement>(null);
+  const hitsRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef(layer);
   layerRef.current = layer;
   const settingsRef = useRef<Settings | null>(null);
@@ -1003,18 +1010,23 @@ const Lanyard = ({
     const maxFace = Math.min(4096, renderer.capabilities.maxTextureSize);
     const layer = layerRef.current ? true : false;
     const hit = layer ? hitRef.current : null;
+    const hits = layer ? hitsRef.current : null;
     const containerEl: HTMLElement = container;
     // world units per CSS pixel in layer mode, set by frameView
     let unit = 0;
     // pixel ratio cap: 2, lowered only after sustained slow frames
     let dprCap = 2;
     let slow = 0;
+    let smooth = 0;
     // wall-clock seconds: the rest fallbacks must not stretch when frames are slow (dt is capped)
     let settleUntil = 0;
     let swayWall = performance.now() / 1000 + 8;
     let parked = false;
     let clip = '';
-    let layerClip = '';
+    let layerMask = '';
+    let hitsClip = '';
+    // under the header at rest; off while held, and on again once the card has swung back below the header
+    let masked = true;
     let under = 0;
     const corner = new THREE.Vector3();
     const scene = new THREE.Scene();
@@ -1235,7 +1247,8 @@ const Lanyard = ({
       if (framingKey !== applied.framingKey) {
         frameView();
         if (!placed) {
-          placeHanging(sim, layout, s.intro && !reducedMotion);
+          // layer mode: a short swing in from the right, so the card never sweeps across the headline
+          placeHanging(sim, layout, s.intro && !reducedMotion, layer ? 0.3 : Math.PI / 2);
           placed = true;
         } else if (layoutKey !== applied.layoutKey) {
           placeHanging(sim, layout, false);
@@ -1376,17 +1389,40 @@ const Lanyard = ({
       if (!hit) return;
       const { width, height } = layout;
       let next = 'polygon(0 0, 0 0, 0 0)';
+      let top = Infinity;
       if (!parked) {
+        // the card's outline with its rounded corners (three points on each arc), so a press just off a corner passes
         const points: string[] = [];
-        for (const [x, y] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
-          corner.set((x * width) / 2, (y * height) / 2, 0).applyMatrix4(cardGroup.matrixWorld).project(camera);
-          points.push(`${Math.round(((corner.x + 1) / 2) * view.width)}px ${Math.round(((1 - corner.y) / 2) * view.height)}px`);
+        const r = Math.min(layout.radius, width / 2, height / 2);
+        const arcs: [number, number, number][] = [
+          [width / 2 - r, height / 2 - r, 0],
+          [-width / 2 + r, height / 2 - r, Math.PI / 2],
+          [-width / 2 + r, -height / 2 + r, Math.PI],
+          [width / 2 - r, -height / 2 + r, (3 * Math.PI) / 2]
+        ];
+        for (const [cx, cy, a0] of arcs) {
+          for (let k = 0; k <= 2; k++) {
+            const a = a0 + (k * Math.PI) / 4;
+            corner.set(cx + r * Math.cos(a), cy + r * Math.sin(a), 0).applyMatrix4(cardGroup.matrixWorld).project(camera);
+            const py = ((1 - corner.y) / 2) * view.height;
+            top = Math.min(top, py);
+            points.push(`${Math.round(((corner.x + 1) / 2) * view.width)}px ${Math.round(py)}px`);
+          }
         }
         next = `polygon(${points.join(', ')})`;
       }
       if (next !== clip) hit.style.clipPath = clip = next;
-      const cut = sim.grab || !under ? '' : `inset(${Math.round(under)}px 0 0 0)`;
-      if (cut !== layerClip) containerEl.style.clipPath = layerClip = cut;
+      // the header always takes the pointer over its own band
+      const band = under ? `inset(${Math.round(under)}px 0 0 0)` : '';
+      if (hits && band !== hitsClip) hits.style.clipPath = hitsClip = band;
+      if (sim.grab) masked = false;
+      else if (!masked && top > under) masked = true;
+      const mask = masked && under ? `linear-gradient(to bottom, transparent ${Math.round(under * 0.7)}px, #000 ${Math.round(under)}px)` : '';
+      if (mask !== layerMask) {
+        layerMask = mask;
+        containerEl.style.maskImage = mask;
+        containerEl.style.setProperty('-webkit-mask-image', mask);
+      }
     };
 
     const render = () => {
@@ -1443,11 +1479,18 @@ const Lanyard = ({
       const gap = now - last;
       const dt = Math.min(1 / 30, Math.max(1 / 240, gap / 1000));
       last = now;
-      // sustained slow frames (about 3 s under 36 fps): a lower pixel ratio, one step at a time
-      slow = gap > 28 ? slow + 1 : Math.max(0, slow - 2);
-      if (slow > 90 && dprCap > 1) {
+      // sustained slow frames (about 3 s under 25 fps; a 30 fps cap such as iOS Low Power does not count): a lower
+      // pixel ratio, one step at a time; about 10 s of smooth frames bring it back up a step
+      slow = gap > 40 ? slow + 1 : Math.max(0, slow - 2);
+      smooth = gap < 24 ? smooth + 1 : 0;
+      if (slow > 75 && dprCap > 1) {
         dprCap = dprCap > 1.5 ? 1.5 : 1;
         slow = 0;
+        smooth = 0;
+        resize();
+      } else if (smooth > 600 && dprCap < 2) {
+        dprCap = dprCap < 1.5 ? 1.5 : 2;
+        smooth = 0;
         resize();
       }
       if (layer) follow();
@@ -1589,11 +1632,23 @@ const Lanyard = ({
       renderer.setSize(view.width, view.height, false);
       apply();
       // never a draw while the tab is hidden: it is drawn when shown again
-      if (!document.hidden) render();
+      if (!document.hidden && !parked) render();
     };
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
+    // layer mode: the card's own box (a font swap or a width change moves it) and the screen's pixel ratio
+    const watched = layer ? layerRef.current?.watch() : null;
+    if (watched) resizeObserver.observe(watched);
+    let dprQuery: MediaQueryList | null = null;
+    const onDpr = () => {
+      dprQuery?.removeEventListener('change', onDpr);
+      dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      dprQuery.addEventListener('change', onDpr);
+      resize();
+    };
+    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprQuery.addEventListener('change', onDpr);
     // layer mode, off screen: the card goes back to hang from its point (out of view with it) and the layer is hidden,
     // so nothing is composited over the rest of the page
     function park() {
@@ -1660,6 +1715,7 @@ const Lanyard = ({
       target.removeEventListener('pointerleave', onPointerLeave);
       target.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('scroll', onScroll);
+      dprQuery?.removeEventListener('change', onDpr);
       canvas.removeEventListener('webglcontextlost', onLost);
       [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
       [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
@@ -1675,7 +1731,9 @@ const Lanyard = ({
     // over the whole viewport, so nothing clips the card; only the card itself (the hit area) takes the pointer
     return createPortal(
       <div ref={containerRef} className={`lanyard lanyard-layer ${className}`.trim()} style={style} aria-hidden="true">
-        <div ref={hitRef} className="lanyard-hit" />
+        <div ref={hitsRef} className="lanyard-hits">
+          <div ref={hitRef} className="lanyard-hit" />
+        </div>
       </div>,
       document.body
     );
