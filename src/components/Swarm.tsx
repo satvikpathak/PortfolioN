@@ -215,6 +215,12 @@ export default function Swarm() {
       a.target = target;
     };
 
+    // running reveal animations, so a switch to reduced motion can stop them
+    const anims = new Set<Animation>();
+    const track = (a: Animation) => {
+      anims.add(a);
+      a.onfinish = a.oncancel = () => anims.delete(a);
+    };
     const reveal = (job: Job, quiet = false) => {
       if (job.revealed) return;
       job.revealed = true;
@@ -229,20 +235,22 @@ export default function Swarm() {
         return;
       }
       try {
-        job.el.animate([{ clipPath: CLIP_FROM[job.corner] }, { clipPath: "inset(0 0 0 0)" }], {
-          duration: REVEAL,
-          easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
-        });
+        track(
+          job.el.animate([{ clipPath: CLIP_FROM[job.corner] }, { clipPath: "inset(0 0 0 0)" }], {
+            duration: REVEAL,
+            easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+          }),
+        );
         // a one- or two-frame doubled echo on headings
         job.el.querySelectorAll("h1, h2, h3").forEach((h) =>
-          h.animate(
+          track(h.animate(
             [
               { textShadow: "3px 0 0 rgba(17,17,17,0.32)", transform: "translateX(-1px)" },
               { textShadow: "-2px 0 0 rgba(17,17,17,0.22)", transform: "translateX(1px)" },
               { textShadow: "none", transform: "none" },
             ],
             { duration: 120, easing: "steps(3, end)" },
-          ),
+          )),
         );
       } catch {
         /* the content is visible either way */
@@ -304,8 +312,10 @@ export default function Swarm() {
 
     let raf = 0;
     let running = false;
+    // set once reduced motion is switched on mid-visit: the overlay never draws again
+    let halted = false;
     const wake = () => {
-      if (running) return;
+      if (running || halted) return;
       running = true;
       raf = requestAnimationFrame(frame);
     };
@@ -323,6 +333,7 @@ export default function Swarm() {
     };
 
     function frame(now: number) {
+      if (halted) return;
       raf = 0;
       clock = now;
       try {
@@ -566,6 +577,8 @@ export default function Swarm() {
     // a change to reduced motion mid-visit: finish everything at once
     const onReduce = () => {
       if (!reduce.matches) return;
+      halted = true;
+      anims.forEach((a) => a.cancel());
       jobs.forEach((j) => reveal(j, true));
       queue.length = 0;
       squadJob.fill(null);
@@ -581,15 +594,18 @@ export default function Swarm() {
       setUsable(false);
     };
     // a keyboard user tabbing into a block that is still waiting: show it at once
-    const onFocus = (e: FocusEvent) => {
+    // (and a press on a waiting block, whose content takes no pointer input until then)
+    const onFocus = (e: Event) => {
       const el = (e.target as Element | null)?.closest?.("[data-build].bp-wait");
       const job = el && jobs.find((j) => j.el === el);
       if (job) reveal(job, true);
     };
     document.addEventListener("focusin", onFocus);
+    document.addEventListener("pointerdown", onFocus, true);
+    reduce.addEventListener("change", onReduce);
+
     // only now, with everything above set up, do the waiting blocks actually hide (html.bp turns the CSS on)
     html.classList.add("bp");
-    reduce.addEventListener("change", onReduce);
 
     return () => {
       cancelAnimationFrame(raf);
@@ -598,6 +614,7 @@ export default function Swarm() {
       window.removeEventListener("site:ready", onReady);
       reduce.removeEventListener("change", onReduce);
       document.removeEventListener("focusin", onFocus);
+      document.removeEventListener("pointerdown", onFocus, true);
       jobs.forEach((j) => {
         clearTimeout(j.timer);
         j.el.classList.remove("bp-wait");

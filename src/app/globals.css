@@ -250,7 +250,7 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 /* the build overlay: above the content, never in the way of the pointer */
 .swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 35; pointer-events: none; }
 /* a block waiting for its agents: a wireframe of its box, the content laid out but not painted (only set by script, with motion allowed) */
-html.bp [data-build].bp-wait > * { opacity: 0; }
+html.bp [data-build].bp-wait > * { opacity: 0; pointer-events: none; }
 html.bp [data-build].bp-wait { background: rgb(17 17 17 / 0.025); outline: 1px dashed rgb(17 17 17 / 0.2); outline-offset: -1px; }
 .badge-slot { min-width: 0; }
 #main { position: relative; z-index: 1; }
