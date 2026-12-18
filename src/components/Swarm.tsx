@@ -8,8 +8,9 @@ import { useEffect, useRef, useState } from "react";
  * corner ticks once enough of them have arrived. A few peel off to follow the pointer.
  *
  * Cost: one canvas, one requestAnimationFrame loop, at most 120 agents (40 on phones), device pixel ratio capped at
- * 1.5, element rects cached and only re-read on scroll or resize. It sleeps when no target is on screen or the tab is
- * hidden, and is off entirely under reduced motion.
+ * 1.5, element rects cached and only re-read on scroll or resize, 30 frames a second on phones. It sleeps when no
+ * target is on screen, the tab is hidden or nobody has moved, scrolled or typed for a few seconds (the agents hold where
+ * they are and carry on with the next input), and is off entirely under reduced motion.
  */
 
 const COLORS = ["#2f6bff", "#ff5a1f", "#11a36a", "#d6336c", "#f2b705", "#7a5af8"];
@@ -37,6 +38,7 @@ function onOutline(t: Target, u: number, pad: number) {
 
 export default function Swarm() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pillRef = useRef<HTMLButtonElement>(null);
   const [on, setOn] = useState(true);
   const [usable, setUsable] = useState(false);
   const onRef = useRef(on);
@@ -114,9 +116,16 @@ export default function Swarm() {
 
     let px = -1;
     let py = -1;
+    let lastInput = performance.now();
+    const IDLE = 6000;
     const onMove = (e: PointerEvent) => {
       px = e.clientX;
       py = e.clientY;
+      lastInput = performance.now();
+      wake();
+    };
+    const onInput = () => {
+      lastInput = performance.now();
       wake();
     };
 
@@ -178,6 +187,16 @@ export default function Swarm() {
     function frame(now: number) {
       if (!active()) {
         sleep();
+        return;
+      }
+      // idle: stop drawing, keep the last frame; the next input carries on from here
+      if (now - lastInput > IDLE) {
+        running = false;
+        return;
+      }
+      // phones: 30 frames a second is plenty
+      if (phone && now - last < 30) {
+        raf = requestAnimationFrame(frame);
         return;
       }
       const dt = Math.min(2, (now - last) / 16.67);
@@ -315,8 +334,14 @@ export default function Swarm() {
       raf = requestAnimationFrame(frame);
     }
 
+    // the pill steps aside while the page scrolls, so it never sits on a link mid-swipe
+    let pillTimer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       dirty = true;
+      onInput();
+      pillRef.current?.classList.add("away");
+      clearTimeout(pillTimer);
+      pillTimer = setTimeout(() => pillRef.current?.classList.remove("away"), 700);
     };
     const onResize = () => {
       size();
@@ -327,6 +352,8 @@ export default function Swarm() {
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onInput, { passive: true });
+    window.addEventListener("keydown", onInput);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("swarm:toggle", onToggle);
     reduce.addEventListener("change", onToggle);
@@ -345,6 +372,9 @@ export default function Swarm() {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onInput);
+      window.removeEventListener("keydown", onInput);
+      clearTimeout(pillTimer);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("swarm:toggle", onToggle);
       window.removeEventListener("site:ready", start);
@@ -355,7 +385,7 @@ export default function Swarm() {
     <>
       <canvas ref={canvasRef} className="swarm" aria-hidden="true" />
       {usable && (
-        <button type="button" className="swarm-pill" aria-pressed={on} onClick={() => setOn((v) => !v)}>
+        <button ref={pillRef} type="button" className="swarm-pill" aria-pressed={on} onClick={() => setOn((v) => !v)}>
           <span className="swarm-dot" aria-hidden="true" />
           Agents {on ? "on" : "off"}
         </button>

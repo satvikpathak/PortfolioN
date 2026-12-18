@@ -1,7 +1,8 @@
 /*
  * ScrollReveal from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/ScrollReveal-TS-CSS). Changed: an `as` prop so the wrapper can be a paragraph instead of an h2.
+ * Added with the shadcn CLI (https://reactbits.dev/r/ScrollReveal-TS-CSS). Changed: an `as` prop so the wrapper can be a paragraph instead of an h2; the text is read from a visually hidden copy
+ * instead of an aria-label (not read on a paragraph); the CSS keeps the surrounding type instead of setting its own.
  */
 'use client';
 
@@ -342,7 +343,8 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
 
   return React.createElement(
     as,
-    { ref: containerRef, className: `scroll-reveal ${containerClassName}`, 'aria-label': text ?? undefined },
+    { ref: containerRef, className: `scroll-reveal ${containerClassName}` },
+    text !== null && <span style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }}>{text}</span>,
     <span ref={textRef} className={`scroll-reveal-text ${textClassName}`} aria-hidden={text === null ? undefined : true}>
       {splitText ?? children}
     </span>

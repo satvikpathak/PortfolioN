@@ -1,11 +1,8 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { badge, person } from "@/data/site";
-
-// three.js and the strap physics load only when the contact section comes near, never with the page
-const Lanyard = dynamic(() => import("./rb/Lanyard"), { ssr: false });
+import type { LanyardProps } from "./rb/Lanyard";
 
 const W = 640;
 const H = 900;
@@ -85,31 +82,34 @@ async function drawFace(ring: "orange" | "silver") {
 }
 
 /**
- * A badge on a lanyard you can grab and throw (desktop), or the same card as a still image on phones and under
- * reduced motion. Nothing loads until the contact section is close.
+ * The badge. Everyone gets the card as plain HTML first (no JavaScript, phones, reduced motion, or a 3D failure all
+ * keep it). On a desktop with a mouse, three.js and the strap physics load once the contact section is close, and the
+ * card you can grab and throw takes the card's place only after its first frame has drawn.
  */
 export default function Badge() {
   const ref = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState<string | null>(null);
-  const [mode, setMode] = useState<"3d" | "still" | null>(null);
+  const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const still =
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      !window.matchMedia("(hover: hover) and (pointer: fine)").matches ||
+      window.innerWidth < 900;
+    if (still) return;
     let alive = true;
     const io = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         io.disconnect();
-        const still =
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-          !window.matchMedia("(hover: hover) and (pointer: fine)").matches ||
-          window.innerWidth < 900;
-        drawFace(badge.ring)
-          .then((url) => {
+        Promise.all([drawFace(badge.ring), import("./rb/Lanyard")])
+          .then(([url, mod]) => {
             if (!alive || !url) return;
             setFace(url);
-            setMode(still ? "still" : "3d");
+            setLanyard(() => mod.default);
           })
           .catch(() => {});
       },
@@ -123,8 +123,18 @@ export default function Badge() {
   }, []);
 
   return (
-    <div ref={ref} className={`badge${mode ? ` badge-${mode}` : ""}`} aria-hidden="true">
-      {face && mode === "3d" && (
+    <div ref={ref} className={`badge badge-${badge.ring}${ready ? " badge-3d" : ""}`} aria-hidden="true">
+      <div className="badge-card">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={badge.image} alt="" width={182} height={182} loading="lazy" decoding="async" />
+        <b>{person.name}</b>
+        <i>{person.role.replace("/", " / ")}</i>
+        <small>
+          <span>SP</span>
+          <span>Products people play</span>
+        </small>
+      </div>
+      {face && Lanyard && (
         <Lanyard
           frontImage={face}
           backImage={face}
@@ -135,11 +145,8 @@ export default function Badge() {
           size={0.52}
           strapLength={0.55}
           breeze={0.35}
+          onReady={() => setReady(true)}
         />
-      )}
-      {face && mode === "still" && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={face} alt="" width={W} height={H} />
       )}
     </div>
   );

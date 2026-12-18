@@ -1,7 +1,8 @@
 /*
  * TextPressure from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/TextPressure-TS-CSS). Changed: spaces kept as no-break spaces (inline-block letters collapse them); a minWeight prop for the resting weight; the font is optional (no third-party @import when fontUrl is empty) and the title is an h2.
+ * Added with the shadcn CLI (https://reactbits.dev/r/TextPressure-TS-CSS). Changed: spaces kept as no-break spaces (inline-block letters collapse them); a minWeight prop for the resting weight; the font is optional (no third-party @import when fontUrl is empty) and the title is an h2;
+ * reduced motion turns the pointer and tap effect off; the text is read from a visually hidden copy.
  */
 'use client';
 
@@ -309,7 +310,9 @@ const TextPressure: React.FC<TextPressureProps> = ({
       const idling = idleMode !== 'none' && engage < 1;
       if (idling) clock += (elapsed / 1000) * options.idleSpeed;
 
+      const still = !!motionQuery?.matches;
       const ripples = ripplesRef.current;
+      if (still) ripples.length = 0;
       while (ripples.length && now - ripples[0].start > RIPPLE_LIFE * 1000) ripples.shift();
 
       const titleRect = title.getBoundingClientRect();
@@ -327,7 +330,7 @@ const TextPressure: React.FC<TextPressureProps> = ({
         const center = centers[i];
         if (!span || !center) return;
 
-        let pressure = clamp01(1 - dist(mouse, center) / maxDist);
+        let pressure = still ? 0 : clamp01(1 - dist(mouse, center) / maxDist);
         if (idling) {
           const position = (center.x - titleRect.left) / Math.max(titleRect.width, 1);
           const resting = getIdlePressure(idleMode, position, clock, spread);
@@ -365,7 +368,7 @@ const TextPressure: React.FC<TextPressureProps> = ({
       });
 
       const moving = Math.abs(cursor.x - mouse.x) > 0.1 || Math.abs(cursor.y - mouse.y) > 0.1;
-      const animating = moving || idling || engage !== present || ripples.length > 0;
+      const animating = !still && (moving || idling || engage !== present || ripples.length > 0);
       idleFrames = animating ? 0 : idleFrames + 1;
 
       if (animating || (changed && idleFrames < 60)) rafId = requestAnimationFrame(tick);
@@ -378,8 +381,10 @@ const TextPressure: React.FC<TextPressureProps> = ({
 
     wakeRef.current = wake;
     wake();
+    motionQuery?.addEventListener?.('change', wake);
 
     return () => {
+      motionQuery?.removeEventListener?.('change', wake);
       cancelAnimationFrame(rafId);
       wakeRef.current = null;
     };
@@ -439,10 +444,10 @@ const TextPressure: React.FC<TextPressureProps> = ({
       `}</style>
       <h2
         ref={titleRef}
-        aria-label={text}
         className={`text-pressure-title ${stroke ? 'is-stroke' : ''} ${className}`}
         style={titleStyle}
       >
+        <span style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }}>{text}</span>
         {chars.map((char, i) => (
           <span
             key={i}

@@ -1,7 +1,8 @@
 /*
  * Lanyard from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/Lanyard-TS-CSS). Unchanged.
+ * Added with the shadcn CLI (https://reactbits.dev/r/Lanyard-TS-CSS). Changed: pixel ratio capped at 1.5; the breeze
+ * dies down after 8 quiet seconds and the loop rests soon after (a hover or drag wakes it); an onReady callback.
  */
 'use client';
 
@@ -48,6 +49,8 @@ export interface LanyardProps {
   intro?: boolean;
   className?: string;
   style?: CSSProperties;
+  /** Called once, after the first frame with the card face drawn. */
+  onReady?: () => void;
 }
 
 interface Settings {
@@ -896,11 +899,14 @@ const Lanyard = ({
   interactive = true,
   intro = true,
   className = '',
-  style
+  style,
+  onReady
 }: LanyardProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<Settings | null>(null);
   const applyRef = useRef<(() => void) | null>(null);
+  const readyRef = useRef(onReady);
+  readyRef.current = onReady;
 
   settingsRef.current = {
     frontImage,
@@ -1051,6 +1057,8 @@ const Lanyard = ({
     let alive = true;
     let placed = false;
     let hovering = false;
+    let readySent = false;
+    let swayUntil = 8;
     let press: Press | null = null;
     let imageToken = 0;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -1272,6 +1280,10 @@ const Lanyard = ({
       cardGroup.quaternion.copy(sim.body.quaternion);
       updateBand();
       renderer.render(scene, camera);
+      if (!readySent && images.front) {
+        readySent = true;
+        readyRef.current?.();
+      }
     };
 
     const physics = (): Physics => {
@@ -1297,7 +1309,7 @@ const Lanyard = ({
         twistDamping: 3,
         grip: 40,
         gripDamping: 6,
-        breeze: reducedMotion ? 0 : clamp(s.breeze, 0, 1)
+        breeze: reducedMotion || time > swayUntil ? 0 : clamp(s.breeze, 0, 1)
       };
     };
 
@@ -1315,11 +1327,13 @@ const Lanyard = ({
         placeHanging(sim, layout, false);
       }
       render();
-      const resting = sim.calm > 1.2 && !sim.grab && current.breeze === 0;
+      // at rest once calm, or 6 s after the breeze has died down (tiny solver jitter can keep it from ever reading calm)
+      const resting = !sim.grab && current.breeze === 0 && (sim.calm > 1.2 || time > swayUntil + 6);
       if (visible && !resting) raf = requestAnimationFrame(tick);
     };
 
     const start = () => {
+      swayUntil = time + 8;
       if (raf || !visible || !alive) return;
       sim.calm = 0;
       last = performance.now();
@@ -1390,6 +1404,7 @@ const Lanyard = ({
       }
       if (event.pointerType === 'touch') return;
       hovering = !!pickCard();
+      if (hovering) start();
       setCursor(hovering ? 'grab' : '');
     };
 
@@ -1419,7 +1434,7 @@ const Lanyard = ({
     const resize = () => {
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(view.width, view.height, false);
       apply();
       render();

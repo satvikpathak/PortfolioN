@@ -25,7 +25,7 @@ float map(vec3 p){
 }
 vec3 nrm(vec3 p){vec2 e=vec2(.002,0);return normalize(vec3(map(p+e.xyy)-map(p-e.xyy),map(p+e.yxy)-map(p-e.yxy),map(p+e.yyx)-map(p-e.yyx)));}
 void main(){
- vec2 uv=(v-.5)*vec2(R.x/R.y,1.);
+ vec2 uv=(v-.5)*R/min(R.x,R.y)*(R.x<R.y?1.6:1.);
  vec3 ro=vec3(0,0,4.15),rd=normalize(vec3(uv,-1.35));
  float t=0.,d;bool hit=false;
  for(int i=0;i<90;i++){d=map(ro+rd*t);if(d<.001){hit=true;break;}t+=d;if(t>10.)break;}
