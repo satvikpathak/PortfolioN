@@ -10,7 +10,8 @@ import { useEffect, useRef, useState } from "react";
  * the next block or leaves. When nothing is building the overlay stops completely (no animation frames).
  *
  * Only with JavaScript, motion allowed and the intro shown: crawlers, reduced motion and no-JS readers get the finished
- * page. Every block also has a failsafe: it is revealed after 3.5 s whatever happens. Each block builds once per visit;
+ * page. Every block also has a failsafe: it is revealed 2.2 s after its section comes into view whatever happens, at once
+ * if it takes focus, and quietly if its section leaves the screen before its agents get there. Each block builds once per visit;
  * Replay in the pill rebuilds the section on screen.
  */
 
@@ -26,7 +27,7 @@ const DRAG = 320;
 const REVEAL = 300;
 const TAG = 600;
 const EXIT = 420;
-const FAILSAFE = 3500;
+const FAILSAFE = 2200;
 
 type Corner = 0 | 1 | 2 | 3; // top-left, top-right, bottom-right, bottom-left
 type Box = { l: number; t: number; r: number; b: number };
@@ -135,7 +136,7 @@ export default function Swarm() {
     const html = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     // finished page for crawlers (intro skipped), reduced motion, or if the intro is already gone
-    if (reduce.matches || html.getAttribute("data-intro") !== "show") return;
+    if (reduce.matches || html.getAttribute("data-intro") !== "show" || typeof IntersectionObserver === "undefined") return;
     const g2 = canvas.getContext("2d");
     if (!g2) return;
     const ctx: CanvasRenderingContext2D = g2;
@@ -166,7 +167,6 @@ export default function Swarm() {
         });
       });
     });
-    html.classList.add("bp");
     let built = 0;
     const publish = () => setCount({ agents: N, built, total: jobs.length });
     publish();
@@ -215,11 +215,19 @@ export default function Swarm() {
       a.target = target;
     };
 
-    const reveal = (job: Job) => {
+    const reveal = (job: Job, quiet = false) => {
       if (job.revealed) return;
       job.revealed = true;
+      job.queued = false;
       clearTimeout(job.timer);
+      const qi = queue.indexOf(job);
+      if (qi >= 0) queue.splice(qi, 1);
       job.el.classList.remove("bp-wait");
+      if (quiet) {
+        built += 1;
+        publish();
+        return;
+      }
       try {
         job.el.animate([{ clipPath: CLIP_FROM[job.corner] }, { clipPath: "inset(0 0 0 0)" }], {
           duration: REVEAL,
@@ -308,7 +316,7 @@ export default function Swarm() {
         if (j.revealed || j.queued) return;
         j.queued = true;
         queue.push(j);
-        j.timer = setTimeout(() => reveal(j), FAILSAFE);
+        j.timer = setTimeout(() => reveal(j, !squadJob.includes(j)), FAILSAFE);
       });
       for (let s = 0; s < SQUADS; s++) if (!squadJob[s] && queue.length) start(s, queue.shift()!, t + s * 90);
       wake();
@@ -415,7 +423,7 @@ export default function Swarm() {
       } catch {
         // never leave the page half built
         running = false;
-        jobs.forEach(reveal);
+        jobs.forEach((j) => reveal(j, true));
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, canvas!.width, canvas!.height);
       }
@@ -507,10 +515,13 @@ export default function Swarm() {
       (entries) => {
         if (!html.classList.contains("ready")) return;
         entries.forEach((e) => {
-          if (e.isIntersecting) enqueue(jobs.filter((j) => j.section === e.target));
+          const mine = jobs.filter((j) => j.section === e.target);
+          if (e.isIntersecting) enqueue(mine);
+          // scrolled past before its agents got there: nobody is watching, so just show it
+          else mine.forEach((j) => j.queued && !squadJob.includes(j) && reveal(j, true));
         });
       },
-      { rootMargin: "0px 0px -18% 0px" },
+      { rootMargin: "0px" },
     );
 
     const onReady = () => {
@@ -534,7 +545,7 @@ export default function Swarm() {
         }
       });
       if (!best) return;
-      const list = jobs.filter((j) => j.section === best && j.revealed && !squadJob.includes(j));
+      const list = jobs.filter((j) => j.section === best && j.revealed && !j.queued && !squadJob.includes(j) && !fx.includes(j));
       list.forEach((j) => {
         j.revealed = false;
         j.queued = false;
@@ -555,9 +566,29 @@ export default function Swarm() {
     // a change to reduced motion mid-visit: finish everything at once
     const onReduce = () => {
       if (!reduce.matches) return;
-      jobs.forEach(reveal);
+      jobs.forEach((j) => reveal(j, true));
+      queue.length = 0;
+      squadJob.fill(null);
+      fx.length = 0;
+      agents.forEach((a) => {
+        a.off = true;
+        a.move = null;
+      });
+      cancelAnimationFrame(raf);
+      running = false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       setUsable(false);
     };
+    // a keyboard user tabbing into a block that is still waiting: show it at once
+    const onFocus = (e: FocusEvent) => {
+      const el = (e.target as Element | null)?.closest?.("[data-build].bp-wait");
+      const job = el && jobs.find((j) => j.el === el);
+      if (job) reveal(job, true);
+    };
+    document.addEventListener("focusin", onFocus);
+    // only now, with everything above set up, do the waiting blocks actually hide (html.bp turns the CSS on)
+    html.classList.add("bp");
     reduce.addEventListener("change", onReduce);
 
     return () => {
@@ -566,6 +597,7 @@ export default function Swarm() {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("site:ready", onReady);
       reduce.removeEventListener("change", onReduce);
+      document.removeEventListener("focusin", onFocus);
       jobs.forEach((j) => {
         clearTimeout(j.timer);
         j.el.classList.remove("bp-wait");
