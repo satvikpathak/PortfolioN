@@ -2,6 +2,7 @@
 
 import { HiExternalLink, HiCode } from "react-icons/hi";
 import Image from "next/image";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 interface Project {
   title: string;
@@ -10,9 +11,40 @@ interface Project {
   liveUrl?: string;
   codeUrl?: string;
   image?: string;
+  /** Short muted loop shown instead of the image (image is its poster). */
+  video?: string;
 }
 
 const projects: Project[] = [
+  {
+    title: "Crimefloor",
+    description:
+      "Weekly murder mysteries you solve on a 3D evidence floor: explore suspects and locations as clusters of evidence cards, read statements, receipts and texts, pin what matters and make one accusation.",
+    tags: ["Next.js 16", "three.js WebGPU", "PostgreSQL", "Drizzle", "Better Auth", "Stripe"],
+    liveUrl: "https://crimefloor.com/",
+    image: "/projects/crimefloor.png",
+    video: "/projects/crimefloor.mp4",
+  },
+  {
+    title: "Northstar",
+    description:
+      "Autonomous AI project mentor: five tool-using agents refine scope, find datasets and papers, plan milestones and review progress, backed by two neural classifiers I trained (1.1M arXiv papers, 108k dataset cards), RAG and a hybrid reranker.",
+    tags: ["Next.js", "FastAPI", "Claude API", "PyTorch", "RAG", "Cloudflare Workers"],
+    liveUrl: "https://northstar-edge.northstar-app.workers.dev/",
+    codeUrl: "https://github.com/satvikpathak/Northstar",
+    image: "/projects/northstar.png",
+    video: "/projects/northstar.mp4",
+  },
+  {
+    title: "Latent Immune System",
+    description:
+      "Representation engineering for safer code LLMs: finds an \"insecure code\" direction in Qwen2.5-Coder-1.5B's residual stream with multi-layer PCA and subtracts it while the model writes code. No fine-tuning, one dial across seven layers, and an interactive explainer with an in-browser detector.",
+    tags: ["PyTorch", "TransformerLens", "Qwen2.5-Coder", "PCA", "Pyodide"],
+    liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
+    codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
+    image: "/projects/latent-immune-system.png",
+    video: "/projects/latent-immune-system.mp4",
+  },
   {
     title: "Cresco",
     description:
@@ -20,14 +52,6 @@ const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "AWS S3", "Full-stack"],
     liveUrl: "https://careeros-smoky.vercel.app/",
     image: "/projects/career.png",
-  },
-  {
-    title: "Career Pathfinder (Frontend)",
-    description:
-      "AI-driven career guidance platform that analyzes skills, suggests learning paths, and provides personalized career recommendations.",
-    tags: ["Next.js", "TypeScript", "Gemini AI", "Prisma", "Tailwind"],
-    liveUrl: "https://carrec-sigma.vercel.app/",
-    image: "/projects/carrec.png",
   },
   {
     title: "Cryptex (Frontend)",
@@ -44,19 +68,6 @@ const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "Pusher", "SWR"],
     liveUrl: "https://dashboard-ecom-uhuu.vercel.app/login",
     image: "/projects/dashboard.png",
-  },
-  {
-    title: "EntreConnect",
-    description:
-      "Empowering young startup founders with mentorship, industry connections, and AI-driven growth tools.",
-    tags: ["Next.js", "Prisma", "PostgreSQL", "Tailwind CSS"],
-    codeUrl: "https://github.com/satvikpathak/pec-hackathon/tree/main",
-  },
-  {
-    title: "Compliance Portal",
-    description:
-      "Full-stack regulatory compliance management system with document tracking, audit trails, and automated reporting.",
-    tags: ["Next.js", "TypeScript", "Prisma", "PostgreSQL", "Docker"],
   },
   {
     title: "Hackathon Club Website",
@@ -76,6 +87,51 @@ const projects: Project[] = [
   },
 ];
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(onChange: () => void) {
+  const mq = window.matchMedia(REDUCED_MOTION);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+function prefersReducedMotion() {
+  return window.matchMedia(REDUCED_MOTION).matches;
+}
+
+/** Plays a muted loop only while the card is on screen; shows the still image under reduced motion. */
+function ProjectVideo({ src, poster, title }: { src: string; poster?: string; title: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const reduced = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video || reduced) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) video.play().catch(() => {});
+        else video.pause();
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [reduced]);
+  if (reduced && poster) {
+    return <Image src={poster} alt={`${title} screenshot`} fill className="object-cover object-top" />;
+  }
+  return (
+    <video
+      ref={ref}
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload="none"
+      aria-label={`${title} preview`}
+      className="absolute inset-0 h-full w-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
+    />
+  );
+}
+
 export default function ProjectsSection() {
   return (
     <div className="space-y-6">
@@ -93,7 +149,15 @@ export default function ProjectsSection() {
             />
 
             {/* Project screenshot or placeholder */}
-            {project.image ? (
+            {project.video ? (
+              <div className="relative w-full h-44 overflow-hidden">
+                <ProjectVideo src={project.video} poster={project.image} title={project.title} />
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{ background: "linear-gradient(to bottom, transparent 60%, var(--card))" }}
+                />
+              </div>
+            ) : project.image ? (
               <div className="relative w-full h-44 overflow-hidden">
                 <Image
                   src={project.image}
