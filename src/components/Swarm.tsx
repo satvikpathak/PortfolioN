@@ -274,7 +274,7 @@ export default function Swarm() {
       const box = () => visibleBox(job.el, W, H);
       let lead = 0;
       squadOf(s).forEach((a, j) => {
-        const dur = rand(FLY_MIN, FLY_MAX);
+        const dur = rand(FLY_MIN, FLY_MAX) * (phone ? 0.8 : 1);
         if (j === 0) {
           // the leader goes to the drag corner, then holds the moving corner
           lead = dur;
@@ -634,7 +634,7 @@ export default function Swarm() {
       if (!pill) return;
       const r = pill.getBoundingClientRect();
       const L = r.left - 4, R = r.right + 4, T = r.top - 4, B = r.bottom + 4;
-      const covers = [...document.querySelectorAll("a, button, input, select, textarea, video, [role='button']")].some(
+      const covers = [...document.querySelectorAll("a, button, input, select, textarea, video, iframe, [role='button']")].some(
         (el) =>
           !pill.contains(el) &&
           [...el.getClientRects()].some((b) => b.width > 0 && b.height > 0 && b.left < R && b.right > L && b.top < B && b.bottom > T),

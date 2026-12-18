@@ -64,6 +64,8 @@ export interface Project {
   video?: string;
   /** Full walkthrough with controls, opened in a dialog. */
   walkthrough?: string;
+  /** The live site can be shown in a frame (false: it sends X-Frame-Options DENY, so the preview plays the walkthrough). */
+  frame?: boolean;
   flagship?: boolean;
   year: string;
 }
@@ -80,6 +82,7 @@ export const projects: Project[] = [
     thumb: "/projects/thumbs/crimefloor.webp",
     video: "/projects/crimefloor.mp4",
     walkthrough: "/projects/crimefloor-walkthrough.mp4",
+    frame: false,
     flagship: true,
     year: "2026",
   },
@@ -95,6 +98,7 @@ export const projects: Project[] = [
     thumb: "/projects/thumbs/northstar.webp",
     video: "/projects/northstar.mp4",
     walkthrough: "/projects/northstar-walkthrough.mp4",
+    frame: false,
     year: "2026",
   },
   {
@@ -105,6 +109,7 @@ export const projects: Project[] = [
     liveUrl: "https://careeros-smoky.vercel.app/",
     image: "/projects/career.png",
     thumb: "/projects/thumbs/career.webp",
+    frame: true,
     year: "2026",
   },
   {
@@ -119,6 +124,7 @@ export const projects: Project[] = [
     thumb: "/projects/thumbs/latent-immune-system.webp",
     video: "/projects/latent-immune-system.mp4",
     walkthrough: "/projects/latent-immune-system-walkthrough.mp4",
+    frame: true,
     year: "2026",
   },
   {
@@ -129,6 +135,7 @@ export const projects: Project[] = [
     liveUrl: "https://cryptex-qcef09hxg-satvik-pathaks-projects.vercel.app/",
     image: "/projects/cryptex.png",
     thumb: "/projects/thumbs/cryptex.webp",
+    frame: true,
     year: "2025",
   },
   {
@@ -139,6 +146,7 @@ export const projects: Project[] = [
     liveUrl: "https://dashboard-ecom-uhuu.vercel.app/login",
     image: "/projects/dashboard.png",
     thumb: "/projects/thumbs/dashboard.webp",
+    frame: true,
     year: "2025",
   },
   {
@@ -149,6 +157,7 @@ export const projects: Project[] = [
     liveUrl: "https://hackathon-club-frontend.vercel.app/",
     image: "/projects/hack.png",
     thumb: "/projects/thumbs/hack.webp",
+    frame: true,
     year: "2024",
   },
   {
@@ -159,6 +168,7 @@ export const projects: Project[] = [
     liveUrl: "https://email-assistant-roan.vercel.app/",
     image: "/projects/email.png",
     thumb: "/projects/thumbs/email.webp",
+    frame: true,
     year: "2025",
   },
 ];
