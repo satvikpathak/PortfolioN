@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import LiveWindow from "@/components/LiveWindow";
 import FlowingMenu, { type FlowingMenuItem } from "@/components/rb/FlowingMenu";
-import PixelTransition from "@/components/rb/PixelTransition";
 import { crimefloorStat, projects, type Project } from "@/data/site";
 
 /**
@@ -72,42 +71,12 @@ function WalkthroughDialog({
   );
 }
 
-/** Phone only: the still breaks into pixels and resolves into the project's short loop when tapped. */
+/** Phone only: the project's still under the row (tapping it opens the row's live window like the rest of the row). */
 function PhoneMedia({ p }: { p: Project }) {
-  const [live, setLive] = useState(false);
-  const still = (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={p.thumb} alt="" loading="lazy" width={960} height={600} />
-  );
-  if (!p.video) return <div className="row-media">{still}</div>;
   return (
     <div className="row-media">
-      <PixelTransition
-        firstContent={still}
-        secondContent={
-          live ? (
-            <video
-              src={p.video}
-              poster={p.thumb}
-              muted
-              loop
-              playsInline
-              autoPlay
-              preload="none"
-            />
-          ) : (
-            still
-          )
-        }
-        gridSize={14}
-        pixelColor="#0b0b0b"
-        animationStepDuration={0.35}
-        trigger="click"
-        aspectRatio="62.5%"
-        className="row-pixel"
-        ariaLabel={`${p.title}: play a short clip`}
-        onActiveChange={(on) => setLive(on)}
-      />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={p.thumb} alt="" loading="lazy" width={960} height={600} />
     </div>
   );
 }
@@ -123,8 +92,18 @@ export default function WorkList() {
 
   const items: FlowingMenuItem[] = projects.map((p) => ({
     text: p.title,
-    link: p.liveUrl,
-    external: true,
+    onOpen: () => {
+      if (p.liveUrl) {
+        liveOpener.current =
+          [...document.querySelectorAll<HTMLButtonElement>(".work-menu .flowing-menu__hit")].find((b) => b.textContent === p.title) ?? null;
+        setLive(p.title);
+      } else if (p.walkthrough) {
+        opener.current = null;
+        setWatching(p);
+      }
+    },
+    openLabel: p.liveUrl ? `Open ${p.title} live preview` : `Watch the ${p.title} walkthrough`,
+    cursor: "Open",
     image: p.thumb,
     video: p.video,
     marquee: `${p.title} · ${p.kind}`,
