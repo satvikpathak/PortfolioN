@@ -120,7 +120,7 @@ export default function HomePage() {
         </section>
 
         <section id="experience" aria-label="Experience" data-build-section>
-          <SectionHead build="Experience" title="Experience" note="Work, wins and study" />
+          <SectionHead build="Experience" title="Experience" note="Where I have worked" />
           <ol className="list" data-build="Roles">
             {experience.map((x) => (
               <li key={x.title} className="row plain">
