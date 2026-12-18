@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "@/data/site";
 
@@ -20,9 +20,12 @@ const PHONE = "(max-width: 760px)";
 export default function LiveWindow({
   p,
   onClose,
+  back,
 }: {
   p: Project;
   onClose: () => void;
+  /** Gets focus back when the window goes away (after the page behind is reachable again). */
+  back?: RefObject<HTMLElement | null>;
 }) {
   // fixed for the life of the window: switching between in place and full screen would reload the site
   const [phone] = useState(() => window.matchMedia(PHONE).matches);
@@ -70,6 +73,7 @@ export default function LiveWindow({
       onClose();
     };
     document.addEventListener("keydown", onKey);
+    const opener = back?.current;
     closeRef.current?.focus({ preventScroll: true });
     if (!phone)
       rootRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -85,8 +89,9 @@ export default function LiveWindow({
       document.removeEventListener("keydown", onKey);
       document.documentElement.classList.remove("live-full");
       behind.forEach((el) => el.removeAttribute("inert"));
+      opener?.focus({ preventScroll: true });
     };
-  }, [onClose, phone]);
+  }, [onClose, phone, back]);
 
   const url = p.liveUrl ?? "";
   const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");

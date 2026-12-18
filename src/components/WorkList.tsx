@@ -119,8 +119,6 @@ export default function WorkList() {
   const liveOpener = useRef<HTMLButtonElement | null>(null);
   const closeLive = useCallback(() => {
     setLive(null);
-    // after the window has unmounted and the page behind is no longer inert
-    requestAnimationFrame(() => liveOpener.current?.focus({ preventScroll: true }));
   }, []);
 
   const items: FlowingMenuItem[] = projects.map((p) => ({
@@ -174,7 +172,7 @@ export default function WorkList() {
           )}
         </div>
         <PhoneMedia p={p} />
-        {live === p.title && <LiveWindow p={p} onClose={closeLive} />}
+        {live === p.title && <LiveWindow p={p} onClose={closeLive} back={liveOpener} />}
       </div>
     ),
   }));
