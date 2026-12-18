@@ -1,0 +1,45 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/** Dot plus a trailing ring that inverts what is under it. Fine pointers only; touch keeps the native behaviour. */
+export default function Cursor() {
+  const dot = useRef<HTMLDivElement>(null);
+  const ring = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    const html = document.documentElement;
+    html.classList.add("has-cursor");
+    let mx = -100;
+    let my = -100;
+    let rx = mx;
+    let ry = my;
+    let raf = 0;
+    const move = (e: PointerEvent) => {
+      mx = e.clientX;
+      my = e.clientY;
+      const el = e.target instanceof Element ? e.target.closest("a,button,[data-hot]") : null;
+      ring.current?.classList.toggle("big", !!el);
+    };
+    const tick = () => {
+      rx += (mx - rx) * 0.16;
+      ry += (my - ry) * 0.16;
+      if (dot.current) dot.current.style.transform = `translate3d(${mx}px,${my}px,0)`;
+      if (ring.current) ring.current.style.transform = `translate3d(${rx}px,${ry}px,0)`;
+      raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+      html.classList.remove("has-cursor");
+    };
+  }, []);
+  return (
+    <>
+      <div ref={dot} className="cur-dot" aria-hidden="true" />
+      <div ref={ring} className="cur-ring" aria-hidden="true" />
+    </>
+  );
+}
