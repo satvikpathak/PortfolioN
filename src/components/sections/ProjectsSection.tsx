@@ -107,13 +107,14 @@ function prefersReducedMotion() {
  * hidden, so the page never decodes several videos at once next to the particle background.
  */
 const previews = new Map<HTMLVideoElement, number>();
+const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, i) => i / 20);
 let walkthroughOpen = false;
 function updatePreviews() {
   let best: HTMLVideoElement | null = null;
-  let bestRatio = 0.5;
+  let bestRatio = 0;
   if (!walkthroughOpen && document.visibilityState === "visible") {
     for (const [video, ratio] of previews) {
-      if (ratio > bestRatio) {
+      if (ratio >= 0.5 && ratio > bestRatio) {
         best = video;
         bestRatio = ratio;
       }
@@ -143,7 +144,7 @@ function ProjectVideo({ src, poster, title }: { src: string; poster?: string; ti
         previews.set(video, entry.isIntersecting ? entry.intersectionRatio : 0);
         updatePreviews();
       },
-      { threshold: [0, 0.25, 0.5, 0.75, 1] },
+      { threshold: VISIBILITY_STEPS },
     );
     observer.observe(video);
     document.addEventListener("visibilitychange", updatePreviews);
@@ -196,7 +197,9 @@ function WalkthroughDialog({ project, onClose }: { project: Project | null; onCl
     <dialog
       ref={dialogRef}
       aria-labelledby="walkthrough-title"
-      onClose={onClose}
+      onClose={(e) => {
+        if (!e.currentTarget.open) onClose();
+      }}
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
