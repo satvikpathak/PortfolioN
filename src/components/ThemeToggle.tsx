@@ -7,7 +7,13 @@ export type Theme = "light" | "dark";
 const KEY = "theme";
 const read = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
+// a choice made this visit, kept even when storage is unavailable
+let chosen: Theme | null = null;
+// a switch is under way (the view transition applies it a moment later)
+let busy = false;
+
 function saved(): Theme | null {
+  if (chosen) return chosen;
   try {
     const t = localStorage.getItem(KEY);
     return t === "dark" || t === "light" ? t : null;
@@ -53,6 +59,10 @@ export default function ThemeToggle() {
   const next: Theme = theme === "dark" ? "light" : "dark";
 
   const toggle = (e: MouseEvent<HTMLButtonElement>) => {
+    if (busy) return;
+    // from the page itself, not the last render: two quick presses must go there and back
+    const next: Theme = read() === "dark" ? "light" : "dark";
+    chosen = next;
     try {
       localStorage.setItem(KEY, next);
     } catch {
@@ -68,6 +78,7 @@ export default function ThemeToggle() {
       const y = r.top + r.height / 2;
       const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
       html.classList.add("theme-vt");
+      busy = true;
       const vt = d.startViewTransition(() => apply(next));
       vt.ready
         .then(() =>
@@ -77,7 +88,10 @@ export default function ThemeToggle() {
           ).finished,
         )
         .catch(() => {})
-        .finally(() => html.classList.remove("theme-vt"));
+        .finally(() => {
+          busy = false;
+          html.classList.remove("theme-vt");
+        });
       return;
     }
     // no view transitions: a quick cross-fade of the colours
