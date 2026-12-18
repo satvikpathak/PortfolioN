@@ -12,9 +12,9 @@ import TextPressure from "@/components/rb/TextPressure";
 import { about, certificates, contactLine, experience, headline, headlinePhone, heroMeta, person, projects, socials, stack } from "@/data/site";
 
 /** Section opener: the title rising in letter by letter, and a note on the right. */
-function SectionHead({ title, note }: { title: string; note?: string }) {
+function SectionHead({ title, note, build }: { title: string; note?: string; build?: string }) {
   return (
-    <div className="sec">
+    <div className="sec" data-build={build}>
       <LazySplit
         tag="h2"
         text={title}
@@ -72,8 +72,8 @@ export default function HomePage() {
           </Magnet>
         </nav>
 
-        <header className="hero" id="top">
-          <dl className="hero-meta">
+        <header className="hero" id="top" data-build-section>
+          <dl className="hero-meta" data-build="Meta">
             {heroMeta.map((m) => (
               <div key={m.k}>
                 <dt>{m.k}</dt>
@@ -81,14 +81,14 @@ export default function HomePage() {
               </div>
             ))}
           </dl>
-          <figure className="side">
+          <figure className="side" data-build="Flagship" data-build-kind="media">
             <PixelImage src="/projects/crimefloor-hero.jpg" alt="Crimefloor evidence floor: case files pinned inside crime-scene tape" />
             <figcaption>
               <span>Flagship</span>
               <span>Crimefloor</span>
             </figcaption>
           </figure>
-          <h1 id="hero-h" className="cap" tabIndex={-1} data-agent-target aria-label={headline.join(" ")}>
+          <h1 id="hero-h" className="cap" tabIndex={-1} data-build="Headline" aria-label={headline.join(" ")}>
             {headline.map((line) => (
               <span className="ln ln-d" key={line} aria-hidden="true">
                 <span>{line}</span>
@@ -102,7 +102,7 @@ export default function HomePage() {
           </h1>
         </header>
 
-        <section className="about" aria-label="About">
+        <section className="about" aria-label="About" data-build-section data-build="About">
           <p className="label">About</p>
           <LazyReveal as="p" containerClassName="about-text" baseOpacity={0.12} enableBlur={false} baseRotation={0}>
             {about}
@@ -112,16 +112,16 @@ export default function HomePage() {
           </p>
         </section>
 
-        <section id="work" aria-label="Selected work">
-          <SectionHead title="Selected work" note={`${projects.length} projects, flagship first`} />
-          <div data-agent-target>
+        <section id="work" aria-label="Selected work" data-build-section>
+          <SectionHead build="Work" title="Selected work" note={`${projects.length} projects, flagship first`} />
+          <div data-build="Projects">
             <WorkList />
           </div>
         </section>
 
-        <section id="experience" aria-label="Experience">
-          <SectionHead title="Experience" note="Work, wins and study" />
-          <ol className="list" data-agent-target>
+        <section id="experience" aria-label="Experience" data-build-section>
+          <SectionHead build="Experience" title="Experience" note="Work, wins and study" />
+          <ol className="list" data-build="Roles">
             {experience.map((x) => (
               <li key={x.title} className="row plain">
                 <h3 className="cap">{x.title}</h3>
@@ -132,9 +132,9 @@ export default function HomePage() {
           </ol>
         </section>
 
-        <section aria-label="Certificates">
-          <SectionHead title="Certificates" />
-          <ol className="list">
+        <section aria-label="Certificates" data-build-section>
+          <SectionHead build="Certificates" title="Certificates" />
+          <ol className="list" data-build="Certificate list">
             {certificates.map((c) => (
               <li key={c.title} className="row plain" data-hot>
                 <h3 className="cap">
@@ -149,8 +149,8 @@ export default function HomePage() {
           </ol>
         </section>
 
-        <footer id="contact" className="foot">
-          <div className="foot-main" data-agent-target>
+        <footer id="contact" className="foot" data-build-section>
+          <div className="foot-main" data-build="Contact">
             <p className="label">Contact</p>
             <div className="press">
               <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="#0b0b0b" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
@@ -169,7 +169,9 @@ export default function HomePage() {
               </Magnet>
             </div>
           </div>
-          <Badge />
+          <div className="badge-slot" data-build="Badge" data-build-kind="media">
+            <Badge />
+          </div>
           <div className="foot-row">
             <span>{person.name}</span>
             <span className="links">

@@ -3,425 +3,621 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * A flock of small arrow "agents" over the page. They flock (separation, alignment, cohesion), split up between the
- * blocks marked data-agent-target that are on screen and run laps around their outlines, drawing a thin box with
- * corner ticks once enough of them have arrived. A few peel off to follow the pointer.
+ * The page builds itself. Each block marked data-build="Name" starts as a wireframe the first time its section
+ * (data-build-section) comes into view. Small squads of agent cursors fly in on curved paths, one of them drags a
+ * rubber-band selection from one corner of the block to the opposite corner, a skeleton fills the box, the real block
+ * is revealed from the drag corner, a guide line and crosshairs flash, a tag says it is built, and the squad moves to
+ * the next block or leaves. When nothing is building the overlay stops completely (no animation frames).
  *
- * Cost: one canvas, one requestAnimationFrame loop, at most 120 agents (40 on phones), device pixel ratio capped at
- * 1.5, element rects cached and only re-read on scroll or resize, 30 frames a second on phones. It sleeps when no
- * target is on screen, the tab is hidden or nobody has moved, scrolled or typed for a few seconds (the agents hold where
- * they are and carry on with the next input), and is off entirely under reduced motion.
+ * Only with JavaScript, motion allowed and the intro shown: crawlers, reduced motion and no-JS readers get the finished
+ * page. Every block also has a failsafe: it is revealed after 3.5 s whatever happens. Each block builds once per visit;
+ * Replay in the pill rebuilds the section on screen.
  */
 
-const COLORS = ["#2f6bff", "#ff5a1f", "#11a36a", "#d6336c", "#f2b705", "#7a5af8"];
-const BOX = "#2f6bff";
+const INK = "#111111";
+const PAPER = "#f3f2ef";
+const ACCENT = "#2f6bff";
+const GUIDE = "#e5484d";
 
-type Agent = { x: number; y: number; vx: number; vy: number; c: string; t: number; u: number; s: number; pointer: boolean };
-type Target = { el: Element; x: number; y: number; w: number; h: number; on: boolean; seen: number };
+const FLY_MIN = 360;
+const FLY_MAX = 560;
+const STAGGER = 26;
+const DRAG = 320;
+const REVEAL = 300;
+const TAG = 600;
+const EXIT = 420;
+const FAILSAFE = 3500;
 
-/** A point on a rectangle's outline, u in [0, 1) going clockwise from the top-left corner, pushed out by pad. */
-function onOutline(t: Target, u: number, pad: number) {
-  const w = t.w + pad * 2;
-  const h = t.h + pad * 2;
-  const p = 2 * (w + h);
-  let d = (((u % 1) + 1) % 1) * p;
-  const x0 = t.x - pad;
-  const y0 = t.y - pad;
-  if (d < w) return [x0 + d, y0];
+type Corner = 0 | 1 | 2 | 3; // top-left, top-right, bottom-right, bottom-left
+type Box = { l: number; t: number; r: number; b: number };
+type Pt = [number, number];
+type Move = { from: Pt; start: number; dur: number; bend: number; ease: (t: number) => number };
+type Agent = { x: number; y: number; target: () => Pt; move: Move | null; off: boolean; label: string };
+type Job = {
+  el: HTMLElement;
+  name: string;
+  section: Element;
+  corner: Corner;
+  squad: number;
+  dragAt: number;
+  revealAt: number;
+  revealed: boolean;
+  queued: boolean;
+  bars: number[];
+  /** skeleton shape, read from the block the first time it is drawn */
+  shape?: { media: boolean; barH: number; step: number };
+  timer?: ReturnType<typeof setTimeout>;
+};
+
+const outExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const inCubic = (t: number) => t * t * t;
+const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** The part of a block on screen below the sticky nav (with a small inset), or its full box if it is off screen. */
+let navBottom = 0;
+function visibleBox(el: Element, W: number, H: number): Box {
+  const r = el.getBoundingClientRect();
+  const v = { l: Math.max(r.left, 6), t: Math.max(r.top, navBottom + 6), r: Math.min(r.right, W - 6), b: Math.min(r.bottom, H - 6) };
+  return v.r - v.l > 8 && v.b - v.t > 8 ? v : { l: r.left, t: r.top, r: r.right, b: r.bottom };
+}
+const cornerOf = (b: Box, c: Corner): Pt => [c === 0 || c === 3 ? b.l : b.r, c < 2 ? b.t : b.b];
+
+/** The marquee while dragging: from corner c towards the opposite corner, p in [0, 1]. */
+function marquee(b: Box, c: Corner, p: number): Box {
+  const [ax, ay] = cornerOf(b, c);
+  const [cx, cy] = cornerOf(b, ((c + 2) % 4) as Corner);
+  const ex = ax + (cx - ax) * p;
+  const ey = ay + (cy - ay) * p;
+  return { l: Math.min(ax, ex), t: Math.min(ay, ey), r: Math.max(ax, ex), b: Math.max(ay, ey) };
+}
+
+/** A point on a box's outline, u in [0, 1) clockwise from the top-left corner. */
+function onOutline(b: Box, u: number): Pt {
+  const w = b.r - b.l;
+  const h = b.b - b.t;
+  let d = (((u % 1) + 1) % 1) * 2 * (w + h);
+  if (d < w) return [b.l + d, b.t];
   d -= w;
-  if (d < h) return [x0 + w, y0 + d];
+  if (d < h) return [b.r, b.t + d];
   d -= h;
-  if (d < w) return [x0 + w - d, y0 + h];
-  d -= w;
-  return [x0, y0 + h - d];
+  if (d < w) return [b.r - d, b.b];
+  return [b.l, b.b - (d - w)];
+}
+
+/** clip-path start for a reveal growing out of the drag corner. */
+const CLIP_FROM = ["inset(0 100% 100% 0)", "inset(0 0 100% 100%)", "inset(100% 0 0 100%)", "inset(100% 100% 0 0)"];
+
+function drawArrow(x: CanvasRenderingContext2D, px: number, py: number) {
+  x.save();
+  x.translate(Math.round(px) + 0.5, Math.round(py) + 0.5);
+  x.beginPath();
+  x.moveTo(0, 0);
+  x.lineTo(0, 15);
+  x.lineTo(3.8, 11.6);
+  x.lineTo(6.6, 17.6);
+  x.lineTo(9, 16.5);
+  x.lineTo(6.3, 10.7);
+  x.lineTo(11.2, 10.7);
+  x.closePath();
+  x.shadowColor = "rgba(0,0,0,0.22)";
+  x.shadowBlur = 4;
+  x.shadowOffsetY = 1.5;
+  x.fillStyle = INK;
+  x.fill();
+  x.shadowColor = "transparent";
+  x.lineWidth = 1;
+  x.strokeStyle = PAPER;
+  x.stroke();
+  x.restore();
+}
+
+function cross(x: CanvasRenderingContext2D, px: number, py: number) {
+  x.beginPath();
+  x.moveTo(px - 4, py + 0.5);
+  x.lineTo(px + 5, py + 0.5);
+  x.moveTo(px + 0.5, py - 4);
+  x.lineTo(px + 0.5, py + 5);
+  x.stroke();
 }
 
 export default function Swarm() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const pillRef = useRef<HTMLButtonElement>(null);
-  const [on, setOn] = useState(true);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const replayRef = useRef<() => void>(() => {});
   const [usable, setUsable] = useState(false);
-  const onRef = useRef(on);
-
-  // once the pill has rendered, place it (on phones it starts out of the way)
-  useEffect(() => {
-    if (usable) window.dispatchEvent(new Event("swarm:place"));
-  }, [usable]);
-
-  useEffect(() => {
-    onRef.current = on;
-    window.dispatchEvent(new Event("swarm:toggle"));
-  }, [on]);
+  const [count, setCount] = useState({ agents: 0, built: 0, total: 0 });
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    // reduced motion keeps it asleep (and follows the setting if it changes while the page is open)
+    const html = document.documentElement;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // finished page for crawlers (intro skipped), reduced motion, or if the intro is already gone
+    if (reduce.matches || html.getAttribute("data-intro") !== "show") return;
     const g2 = canvas.getContext("2d");
     if (!g2) return;
     const ctx: CanvasRenderingContext2D = g2;
+
     const phone = !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.innerWidth < 760;
-    const N = phone ? 40 : 120;
-    const POINTER = phone ? 0 : 8;
-    canvas.dataset.agents = String(N);
+    const N = phone ? 12 : 24;
+    const SQUADS = phone ? 2 : 3;
+    const per = N / SQUADS;
+
+    // the wireframe state, before anything is painted (the intro still covers the page)
+    const sections = [...document.querySelectorAll<HTMLElement>("[data-build-section]")];
+    const jobs: Job[] = [];
+    sections.forEach((s) => {
+      const els = s.matches("[data-build]") ? [s] : [...s.querySelectorAll<HTMLElement>("[data-build]")];
+      els.forEach((el, i) => {
+        el.classList.add("bp-wait");
+        jobs.push({
+          el,
+          name: el.dataset.build || "Block",
+          section: s,
+          corner: ([0, 0, 1, 3] as Corner[])[(jobs.length + i) % 4],
+          squad: -1,
+          dragAt: 0,
+          revealAt: 0,
+          revealed: false,
+          queued: false,
+          bars: Array.from({ length: 24 }, () => rand(0.35, 0.95)),
+        });
+      });
+    });
+    html.classList.add("bp");
+    let built = 0;
+    const publish = () => setCount({ agents: N, built, total: jobs.length });
+    publish();
 
     let W = 0;
     let H = 0;
     let dpr = 1;
     const size = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      navBottom = document.querySelector(".nav")?.getBoundingClientRect().bottom ?? 0;
       W = window.innerWidth;
       H = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(W * dpr);
       canvas.height = Math.round(H * dpr);
     };
     size();
 
-    const targets: Target[] = Array.from(document.querySelectorAll("[data-agent-target]")).map((el) => ({
-      el,
-      x: 0,
-      y: 0,
-      w: 0,
-      h: 0,
-      on: false,
-      seen: 0,
-    }));
-    if (!targets.length) return;
-    // rects are cached and refreshed only when the page moves
-    let dirty = true;
-    const refresh = () => {
-      // only the part of each block that is on screen, so tall blocks still get a box you can see
-      const m = 14;
-      for (const t of targets) {
-        const r = t.el.getBoundingClientRect();
-        const x0 = Math.max(r.left, m);
-        const y0 = Math.max(r.top, m + 56);
-        const x1 = Math.min(r.right, W - m);
-        const y1 = Math.min(r.bottom, H - m);
-        t.x = x0;
-        t.y = y0;
-        t.w = Math.max(0, x1 - x0);
-        t.h = Math.max(0, y1 - y0);
-      }
-      dirty = false;
-    };
-
     const agents: Agent[] = Array.from({ length: N }, (_, i) => ({
-      x: Math.random() * W,
-      y: H + 20 + Math.random() * 80,
-      vx: (Math.random() - 0.5) * 2,
-      vy: -1 - Math.random() * 2,
-      c: COLORS[i % COLORS.length],
-      t: -1,
-      u: Math.random(),
-      s: 0.0009 + Math.random() * 0.0012,
-      pointer: i < POINTER,
+      x: -40,
+      y: -40,
+      target: () => [-40, -40],
+      move: null,
+      off: true,
+      label: i % 7 === 2 ? `ag-${String(i + 1).padStart(2, "0")}` : "",
     }));
+    const squadOf = (s: number) => agents.slice(s * per, (s + 1) * per);
+    const squadJob: (Job | null)[] = Array(SQUADS).fill(null);
+    const queue: Job[] = [];
+    // effects that outlive the squad: reveal, crosshairs, guide line, tag
+    const fx: Job[] = [];
+    // the red guide line: one at a time, owned by the block that last finished
+    let guideJob: Job | null = null;
 
-    let px = -1;
-    let py = -1;
-    let lastInput = performance.now();
-    const IDLE = 6000;
-    const onMove = (e: PointerEvent) => {
-      px = e.clientX;
-      py = e.clientY;
-      lastInput = performance.now();
-      wake();
-    };
-    const onInput = () => {
-      lastInput = performance.now();
-      wake();
+    // the time of the frame being drawn; targets read it so everything moves on one clock
+    let clock = performance.now();
+
+    const go = (a: Agent, target: () => Pt, now: number, delay: number, dur: number, ease = outExpo) => {
+      if (a.off) {
+        // come in from the side nearest the target, a little spread out
+        const [tx, ty] = target();
+        a.x = tx < W / 2 ? -24 - rand(0, 80) : W + 24 + rand(0, 80);
+        a.y = ty + rand(-220, 220);
+        a.off = false;
+      }
+      a.move = { from: [a.x, a.y], start: now + delay, dur, bend: rand(0.12, 0.3) * (Math.random() < 0.5 ? -1 : 1), ease };
+      a.target = target;
     };
 
-    // hand the agents out between the targets on screen
-    const assign = () => {
-      const live = targets.map((t, i) => (t.on ? i : -1)).filter((i) => i >= 0);
-      let k = 0;
-      for (const a of agents) {
-        if (a.pointer) continue;
-        a.t = live.length ? live[k++ % live.length] : -1;
+    const reveal = (job: Job) => {
+      if (job.revealed) return;
+      job.revealed = true;
+      clearTimeout(job.timer);
+      job.el.classList.remove("bp-wait");
+      try {
+        job.el.animate([{ clipPath: CLIP_FROM[job.corner] }, { clipPath: "inset(0 0 0 0)" }], {
+          duration: REVEAL,
+          easing: "cubic-bezier(0.2, 0.7, 0.2, 1)",
+        });
+        // a one- or two-frame doubled echo on headings
+        job.el.querySelectorAll("h1, h2, h3").forEach((h) =>
+          h.animate(
+            [
+              { textShadow: "3px 0 0 rgba(17,17,17,0.32)", transform: "translateX(-1px)" },
+              { textShadow: "-2px 0 0 rgba(17,17,17,0.22)", transform: "translateX(1px)" },
+              { textShadow: "none", transform: "none" },
+            ],
+            { duration: 120, easing: "steps(3, end)" },
+          ),
+        );
+      } catch {
+        /* the content is visible either way */
+      }
+      built += 1;
+      publish();
+    };
+
+    const exit = (a: Agent, now: number) => {
+      if (a.off) return;
+      const tx = a.x < W / 2 ? -60 - rand(0, 60) : W + 60 + rand(0, 60);
+      const ty = a.y + rand(-120, 120);
+      go(a, () => [tx, ty], now, rand(0, 60), EXIT, inCubic);
+    };
+
+    const start = (s: number, job: Job, now: number) => {
+      squadJob[s] = job;
+      job.squad = s;
+      job.dragAt = Infinity;
+      job.revealAt = Infinity;
+      const box = () => visibleBox(job.el, W, H);
+      let lead = 0;
+      squadOf(s).forEach((a, j) => {
+        const dur = rand(FLY_MIN, FLY_MAX);
+        if (j === 0) {
+          // the leader goes to the drag corner, then holds the moving corner
+          lead = dur;
+          go(a, () => {
+            const b = box();
+            if (clock < job.dragAt) return cornerOf(b, job.corner);
+            const p = inOut(clamp01((clock - job.dragAt) / DRAG));
+            const m = marquee(b, job.corner, p);
+            return cornerOf(m, ((job.corner + 2) % 4) as Corner);
+          }, now, 0, dur);
+        } else {
+          // helpers spread over the growing outline
+          const u = job.corner / 4 + (j / per) * 0.9 + rand(-0.03, 0.03);
+          go(a, () => {
+            const b = box();
+            const p = clock < job.dragAt ? 0.08 : inOut(clamp01((clock - job.dragAt) / DRAG));
+            const m = marquee(b, job.corner, Math.max(p, 0.08));
+            const [px, py] = onOutline(m, u);
+            return [px + 10, py + 8];
+          }, now, j * STAGGER, dur);
+        }
+      });
+      job.dragAt = now + lead;
+      job.revealAt = job.dragAt + DRAG;
+    };
+
+    const next = (s: number, t: number) => {
+      const job = queue.shift();
+      if (job) start(s, job, t);
+      else {
+        squadJob[s] = null;
+        squadOf(s).forEach((a) => exit(a, t));
       }
     };
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const t = targets.find((x) => x.el === e.target);
-          if (t) t.on = e.isIntersecting;
-        }
-        dirty = true;
-        assign();
-        wake();
-      },
-      { threshold: 0.05 },
-    );
-    targets.forEach((t) => io.observe(t.el));
-    // blocks can change size without scrolling (fonts, images, the badge): re-read their rects then
-    const ro = new ResizeObserver(() => {
-      dirty = true;
-    });
-    targets.forEach((t) => ro.observe(t.el));
-    // content above a block can move it without resizing it; that always resizes the page itself
-    ro.observe(document.getElementById("main") ?? document.body);
 
     let raf = 0;
-    let tick = 0;
-    let last = 0;
     let running = false;
-    const html = document.documentElement;
-    const active = () =>
-      onRef.current && !reduce.matches && !document.hidden && html.classList.contains("ready") && targets.some((t) => t.on);
     const wake = () => {
-      if (running || !active()) return;
+      if (running) return;
       running = true;
-      last = performance.now();
       raf = requestAnimationFrame(frame);
     };
-    const sleep = () => {
-      running = false;
-      cancelAnimationFrame(raf);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    };
 
-    const SEP = 14;
-    const VIEW = 46;
-    const MAX = phone ? 2.6 : 3.2;
+    const enqueue = (list: Job[]) => {
+      const t = performance.now();
+      list.forEach((j) => {
+        if (j.revealed || j.queued) return;
+        j.queued = true;
+        queue.push(j);
+        j.timer = setTimeout(() => reveal(j), FAILSAFE);
+      });
+      for (let s = 0; s < SQUADS; s++) if (!squadJob[s] && queue.length) start(s, queue.shift()!, t + s * 90);
+      wake();
+    };
 
     function frame(now: number) {
-      if (!active()) {
-        sleep();
-        return;
-      }
-      // idle: stop drawing, keep the last frame; the next input carries on from here
-      if (now - lastInput > IDLE) {
+      raf = 0;
+      clock = now;
+      try {
+        // squads: reveal at the end of the drag, then move on
+        for (let s = 0; s < SQUADS; s++) {
+          const job = squadJob[s];
+          if (!job) continue;
+          if (now >= job.revealAt && !job.revealed) {
+            reveal(job);
+            fx.push(job);
+            guideJob = job;
+          }
+          if (job.revealed && now >= job.revealAt + 90) next(s, now);
+        }
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+
+        // marquees and skeletons for blocks being dragged
+        for (const job of squadJob) {
+          if (!job || job.revealed || now < job.dragAt) continue;
+          const b = visibleBox(job.el, W, H);
+          const m = marquee(b, job.corner, inOut(clamp01((now - job.dragAt) / DRAG)));
+          drawSkeleton(job, b, m, 1);
+          drawMarquee(m, 1);
+        }
+        // after the drag: skeleton fades under the reveal, crosshairs, guide line, tag
+        for (let i = fx.length - 1; i >= 0; i--) {
+          const job = fx[i];
+          const t = now - job.revealAt;
+          if (t > REVEAL + TAG + 200) {
+            fx.splice(i, 1);
+            continue;
+          }
+          const b = visibleBox(job.el, W, H);
+          if (t < REVEAL) {
+            drawSkeleton(job, b, b, 1 - t / REVEAL);
+            drawMarquee(b, 1 - t / REVEAL);
+          }
+          if (t < 260) {
+            const a = 1 - t / 260;
+            ctx.globalAlpha = a;
+            if (job === guideJob) {
+              ctx.strokeStyle = GUIDE;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(Math.round(b.l) + 0.5, 0);
+              ctx.lineTo(Math.round(b.l) + 0.5, H);
+              ctx.stroke();
+            }
+            ctx.strokeStyle = "rgba(17,17,17,0.5)";
+            cross(ctx, b.l - 9, b.t - 9);
+            cross(ctx, b.r + 9, b.t - 9);
+            cross(ctx, b.r + 9, b.b + 9);
+            cross(ctx, b.l - 9, b.b + 9);
+            ctx.globalAlpha = 1;
+          }
+          const ta = t < REVEAL ? clamp01(t / 80) : 1 - clamp01((t - REVEAL - TAG + 200) / 200);
+          if (ta > 0) drawTag(`${job.name} \u2713 built`, b.l, b.t, ta);
+        }
+
+        // agents
+        let moving = false;
+        for (const a of agents) {
+          if (a.off) continue;
+          const [tx, ty] = a.target();
+          const m = a.move;
+          if (m && now < m.start + m.dur) {
+            moving = true;
+            const p = m.ease(clamp01((now - m.start) / m.dur));
+            const [fx0, fy0] = m.from;
+            const dx = tx - fx0;
+            const dy = ty - fy0;
+            const cx = fx0 + dx / 2 - dy * m.bend;
+            const cy = fy0 + dy / 2 + dx * m.bend;
+            const q = 1 - p;
+            a.x = q * q * fx0 + 2 * q * p * cx + p * p * tx;
+            a.y = q * q * fy0 + 2 * q * p * cy + p * p * ty;
+          } else {
+            a.move = null;
+            a.x = tx;
+            a.y = ty;
+          }
+          if (a.x < -50 || a.x > W + 50) {
+            if (!a.move) a.off = true;
+            continue;
+          }
+          drawArrow(ctx, a.x, a.y);
+          if (a.label) drawLabel(a.label, a.x + 13, a.y + 22);
+        }
+
+        const busy = squadJob.some(Boolean) || fx.length > 0 || moving || agents.some((a) => !a.off);
+        if (busy) raf = requestAnimationFrame(frame);
+        else {
+          running = false;
+          ctx.clearRect(0, 0, W, H);
+        }
+      } catch {
+        // never leave the page half built
         running = false;
-        return;
+        jobs.forEach(reveal);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, canvas!.width, canvas!.height);
       }
-      // phones: 30 frames a second is plenty
-      if (phone && now - last < 30) {
-        raf = requestAnimationFrame(frame);
-        return;
-      }
-      const dt = Math.min(2, (now - last) / 16.67);
-      last = now;
-      // also re-read now and then: a block can move without anything resizing
-      if (dirty || ++tick % 30 === 0) refresh();
-
-      // flocking forces from neighbours (n is at most 120, so a plain double loop is cheap)
-      for (let i = 0; i < agents.length; i++) {
-        const a = agents[i];
-        let sx = 0;
-        let sy = 0;
-        let ax = 0;
-        let ay = 0;
-        let cx = 0;
-        let cy = 0;
-        let n = 0;
-        for (let j = 0; j < agents.length; j++) {
-          if (i === j) continue;
-          const b = agents[j];
-          const dx = a.x - b.x;
-          const dy = a.y - b.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 > VIEW * VIEW) continue;
-          if (d2 < SEP * SEP && d2 > 0.01) {
-            const d = Math.sqrt(d2);
-            sx += (dx / d) * (SEP - d);
-            sy += (dy / d) * (SEP - d);
-          }
-          ax += b.vx;
-          ay += b.vy;
-          cx += b.x;
-          cy += b.y;
-          n++;
-        }
-        let fx = sx * 0.06;
-        let fy = sy * 0.06;
-        // free agents flock; agents on an outline mostly just keep their distance
-        if (n && a.t < 0) {
-          fx += (ax / n - a.vx) * 0.035 + (cx / n - a.x) * 0.0006;
-          fy += (ay / n - a.vy) * 0.035 + (cy / n - a.y) * 0.0006;
-        }
-        // goal: the pointer, a lap around the assigned outline, or a slow drift
-        let gx = W / 2 + Math.cos(now / 3000 + i) * W * 0.35;
-        let gy = H / 2 + Math.sin(now / 2600 + i * 1.7) * H * 0.3;
-        let pull = 0.006;
-        if (a.pointer && px >= 0) {
-          gx = px + Math.cos(now / 400 + i * 0.8) * 26;
-          gy = py + Math.sin(now / 400 + i * 0.8) * 26;
-          pull = 0.02;
-        } else if (a.t >= 0) {
-          const t = targets[a.t];
-          a.u += a.s * dt;
-          [gx, gy] = onOutline(t, a.u, 10);
-          pull = 0.03;
-          a.vx *= 0.9;
-          a.vy *= 0.9;
-        }
-        fx += (gx - a.x) * pull;
-        fy += (gy - a.y) * pull;
-        a.vx += fx * dt;
-        a.vy += fy * dt;
-        const sp = Math.hypot(a.vx, a.vy);
-        if (sp > MAX) {
-          a.vx = (a.vx / sp) * MAX;
-          a.vy = (a.vy / sp) * MAX;
-        }
-        a.x += a.vx * dt;
-        a.y += a.vy * dt;
-      }
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-
-      // boxes: drawn in as agents arrive on the outline
-      for (let ti = 0; ti < targets.length; ti++) {
-        const t = targets[ti];
-        let near = 0;
-        let mine = 0;
-        if (t.on) {
-          for (const a of agents) {
-            if (a.t !== ti) continue;
-            mine++;
-            const inX = a.x > t.x - 24 && a.x < t.x + t.w + 24;
-            const inY = a.y > t.y - 24 && a.y < t.y + t.h + 24;
-            const edge = Math.min(Math.abs(a.x - t.x), Math.abs(a.x - t.x - t.w), Math.abs(a.y - t.y), Math.abs(a.y - t.y - t.h));
-            if (inX && inY && edge < 24) near++;
-          }
-        }
-        const goal = mine ? Math.min(1, (near / mine) * 1.6) : 0;
-        t.seen += (goal - t.seen) * 0.06 * dt;
-        if (t.seen < 0.02) continue;
-        const x = Math.round(t.x - 10) + 0.5;
-        const y = Math.round(t.y - 10) + 0.5;
-        const w = Math.round(t.w + 20);
-        const h = Math.round(t.h + 20);
-        ctx.globalAlpha = t.seen * 0.55;
-        ctx.strokeStyle = BOX;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(x, y, w, h);
-        ctx.globalAlpha = t.seen;
-        ctx.lineWidth = 2;
-        const k = 12;
-        ctx.beginPath();
-        for (const [cx, cy, sx, sy] of [
-          [x, y, 1, 1],
-          [x + w, y, -1, 1],
-          [x + w, y + h, -1, -1],
-          [x, y + h, 1, -1],
-        ]) {
-          ctx.moveTo(cx + sx * k, cy);
-          ctx.lineTo(cx, cy);
-          ctx.lineTo(cx, cy + sy * k);
-        }
-        ctx.stroke();
-      }
-
-      // arrows
-      ctx.globalAlpha = 0.9;
-      for (const a of agents) {
-        if (a.x < -20 || a.y < -20 || a.x > W + 20 || a.y > H + 20) continue;
-        const ang = Math.atan2(a.vy, a.vx);
-        const c = Math.cos(ang);
-        const s = Math.sin(ang);
-        ctx.fillStyle = a.c;
-        ctx.beginPath();
-        ctx.moveTo(a.x + c * 6, a.y + s * 6);
-        ctx.lineTo(a.x - c * 4 - s * 3.4, a.y - s * 4 + c * 3.4);
-        ctx.lineTo(a.x - c * 2, a.y - s * 2);
-        ctx.lineTo(a.x - c * 4 + s * 3.4, a.y - s * 4 - c * 3.4);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      raf = requestAnimationFrame(frame);
     }
 
-    // the pill steps aside while the page scrolls
-    let pillTimer: ReturnType<typeof setTimeout> | undefined;
-    const onScroll = () => {
-      dirty = true;
-      onInput();
-      pillRef.current?.classList.add("away");
-      clearTimeout(pillTimer);
-      pillTimer = setTimeout(placePill, 700);
+    function shapeOf(job: Job) {
+      if (job.shape) return job.shape;
+      const media = job.el.dataset.buildKind === "media";
+      const text = job.el.querySelector<HTMLElement>("h1, h2, h3, p, dd, a") || job.el;
+      const cs = getComputedStyle(text);
+      const fs = parseFloat(cs.fontSize) || 16;
+      const lh = parseFloat(cs.lineHeight) || fs * 1.2;
+      job.shape = { media, barH: Math.max(8, Math.round(fs * 0.5)), step: Math.max(20, Math.round(lh)) };
+      return job.shape;
+    }
+
+    function drawSkeleton(job: Job, b: Box, m: Box, alpha: number) {
+      if (alpha <= 0) return;
+      const shape = shapeOf(job);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.rect(m.l, m.t, m.r - m.l, m.b - m.t);
+      ctx.clip();
+      ctx.fillStyle = "rgba(17,17,17,0.045)";
+      ctx.fillRect(m.l, m.t, m.r - m.l, m.b - m.t);
+      ctx.fillStyle = "rgba(17,17,17,0.085)";
+      if (shape.media) {
+        // a picture: one block, with a caption line under it
+        ctx.fillRect(b.l + 10, b.t + 10, b.r - b.l - 20, Math.max(10, b.b - b.t - 44));
+        ctx.fillRect(b.l + 10, b.b - 22, (b.r - b.l) * 0.3, 8);
+      } else {
+        const w = b.r - b.l - 24;
+        const pad = Math.max(6, (shape.step - shape.barH) / 2);
+        for (let i = 0, y = b.t + pad; y + shape.barH < b.b - 4 && i < job.bars.length; i++, y += shape.step) {
+          ctx.fillRect(b.l + 12, y, Math.max(24, w * job.bars[i]), shape.barH);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawMarquee(m: Box, alpha: number) {
+      if (alpha <= 0) return;
+      const l = Math.round(m.l) + 0.5;
+      const t = Math.round(m.t) + 0.5;
+      const w = Math.round(m.r - m.l);
+      const h = Math.round(m.b - m.t);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(47,107,255,0.08)";
+      ctx.fillRect(l, t, w, h);
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(l, t, w, h);
+      // handles: corners and edge midpoints
+      ctx.fillStyle = "#ffffff";
+      for (const [hx, hy] of [
+        [l, t], [l + w / 2, t], [l + w, t], [l + w, t + h / 2], [l + w, t + h], [l + w / 2, t + h], [l, t + h], [l, t + h / 2],
+      ]) {
+        ctx.fillRect(Math.round(hx) - 2.5, Math.round(hy) - 2.5, 5, 5);
+        ctx.strokeRect(Math.round(hx) - 2.5, Math.round(hy) - 2.5, 5, 5);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawTag(text: string, x: number, y: number, alpha: number) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "500 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      const tw = ctx.measureText(text).width;
+      const ty = y - 18 < 2 ? y + 2 : y - 18;
+      ctx.fillStyle = ACCENT;
+      ctx.fillRect(Math.round(x), Math.round(ty), Math.ceil(tw) + 10, 16);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(text, Math.round(x) + 5, Math.round(ty) + 11.5);
+      ctx.restore();
+    }
+
+    function drawLabel(text: string, x: number, y: number) {
+      ctx.font = "500 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      const tw = ctx.measureText(text).width;
+      ctx.fillStyle = "rgba(243,242,239,0.9)";
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) - 9, Math.ceil(tw) + 4, 12);
+      ctx.fillStyle = "rgba(17,17,17,0.72)";
+      ctx.fillText(text, Math.round(x), Math.round(y));
+    }
+
+    // sections build the first time they come into view, after the intro
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!html.classList.contains("ready")) return;
+        entries.forEach((e) => {
+          if (e.isIntersecting) enqueue(jobs.filter((j) => j.section === e.target));
+        });
+      },
+      { rootMargin: "0px 0px -18% 0px" },
+    );
+
+    const onReady = () => {
+      setUsable(true);
+      sections.forEach((s) => {
+        io.unobserve(s);
+        io.observe(s);
+      });
     };
-    // once scrolling stops the pill comes back, unless a link or button sits under it; then it stays out of the way
-    function placePill() {
+
+    replayRef.current = () => {
+      // the section taking most of the screen
+      let best: Element | null = null;
+      let most = 0;
+      sections.forEach((s) => {
+        const r = s.getBoundingClientRect();
+        const seen = Math.max(0, Math.min(r.bottom, H) - Math.max(r.top, 0));
+        if (seen > most) {
+          most = seen;
+          best = s;
+        }
+      });
+      if (!best) return;
+      const list = jobs.filter((j) => j.section === best && j.revealed && !squadJob.includes(j));
+      list.forEach((j) => {
+        j.revealed = false;
+        j.queued = false;
+        j.el.classList.add("bp-wait");
+        built -= 1;
+      });
+      publish();
+      enqueue(list);
+    };
+
+    const onResize = () => {
+      size();
+      wake();
+    };
+    window.addEventListener("resize", onResize);
+    if (html.classList.contains("ready")) onReady();
+    else window.addEventListener("site:ready", onReady, { once: true });
+    // a change to reduced motion mid-visit: finish everything at once
+    const onReduce = () => {
+      if (!reduce.matches) return;
+      jobs.forEach(reveal);
+      setUsable(false);
+    };
+    reduce.addEventListener("change", onReduce);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("site:ready", onReady);
+      reduce.removeEventListener("change", onReduce);
+      jobs.forEach((j) => {
+        clearTimeout(j.timer);
+        j.el.classList.remove("bp-wait");
+      });
+      html.classList.remove("bp");
+    };
+  }, []);
+
+  // the pill comes back after a scroll only when no link or button is under it
+  useEffect(() => {
+    if (!usable) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const place = () => {
       const pill = pillRef.current;
       if (!pill) return;
       const r = pill.getBoundingClientRect();
       const L = r.left - 4, R = r.right + 4, T = r.top - 4, B = r.bottom + 4;
-      // any visible control whose boxes touch the pill (plus a few pixels): a few dozen elements, checked once a scroll ends
       const covers = [...document.querySelectorAll("a, button, input, select, textarea, video, [role='button']")].some(
         (el) =>
-          el !== pill &&
           !pill.contains(el) &&
           [...el.getClientRects()].some((b) => b.width > 0 && b.height > 0 && b.left < R && b.right > L && b.top < B && b.bottom > T),
       );
       pill.classList.toggle("away", covers);
-    }
-
-    const onResize = () => {
-      size();
-      dirty = true;
-      // size() clears the canvas: draw again even if the loop had gone idle
-      lastInput = performance.now();
-      wake();
-      placePill();
     };
-    const onVis = () => {
-      if (document.hidden) return sleep();
-      // coming back counts as activity, so the swarm draws again instead of staying blank
-      lastInput = performance.now();
-      wake();
+    const onScroll = () => {
+      pillRef.current?.classList.add("away");
+      clearTimeout(timer);
+      timer = setTimeout(place, 700);
     };
-    const onToggle = () => (active() ? wake() : sleep());
+    place();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize);
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("pointerdown", onInput, { passive: true });
-    window.addEventListener("keydown", onInput);
-    document.addEventListener("visibilitychange", onVis);
-    window.addEventListener("swarm:toggle", onToggle);
-    window.addEventListener("swarm:place", placePill);
-    reduce.addEventListener("change", onToggle);
-    // the swarm starts once the visitor is through the intro
-    const start = () => {
-      setUsable(true);
-      lastInput = performance.now();
-      wake();
-    };
-    if (document.documentElement.classList.contains("ready")) start();
-    else window.addEventListener("site:ready", start, { once: true });
+    window.addEventListener("resize", place);
     return () => {
-      sleep();
-      io.disconnect();
-      ro.disconnect();
-      reduce.removeEventListener("change", onToggle);
+      clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerdown", onInput);
-      window.removeEventListener("keydown", onInput);
-      clearTimeout(pillTimer);
-      document.removeEventListener("visibilitychange", onVis);
-      window.removeEventListener("swarm:toggle", onToggle);
-      window.removeEventListener("swarm:place", placePill);
-      window.removeEventListener("site:ready", start);
+      window.removeEventListener("resize", place);
     };
-  }, []);
+  }, [usable]);
 
   return (
     <>
       <canvas ref={canvasRef} className="swarm" aria-hidden="true" />
       {usable && (
-        <button ref={pillRef} type="button" className="swarm-pill" aria-pressed={on} onClick={() => setOn((v) => !v)}>
+        <div ref={pillRef} className="swarm-pill">
           <span className="swarm-dot" aria-hidden="true" />
-          Agents {on ? "on" : "off"}
-        </button>
+          <span>
+            {count.agents} agents · {count.built}/{count.total} built
+          </span>
+          <button type="button" onClick={() => replayRef.current()}>
+            Replay
+          </button>
+        </div>
       )}
     </>
   );
