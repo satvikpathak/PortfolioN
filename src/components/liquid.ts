@@ -1,7 +1,7 @@
 /**
  * Intro centrepiece: a thick, twisted silver band, raymarched with soft studio light, shown out of focus. Where the
  * pointer passes, a small GPU fluid carries a mask that brings the same band into sharp focus, with splashy edges
- * that melt back into blur over a second or so. Film grain sits on a second canvas. Plain WebGL1.
+ * that melt back into blur over a second or so. Fine film grain is added in the last pass. Plain WebGL1.
  *
  * Each frame: the band is drawn sharp into a texture; a dual-filter blur pyramid (down then up, half resolution and
  * below) makes the out-of-focus copy; the fluid (half-float velocity and dye, splat / advect / Jacobi pressure) moves
@@ -14,16 +14,17 @@ const BAND = `precision highp float;varying vec2 v;
 uniform vec2 R;uniform float T,S;uniform vec2 M;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float map(vec3 p){
- p.xy*=rot(.62+T*.03+M.x*.1);
- p.yz*=rot(-1.25+.14*sin(T*.11)+M.y*.14);
- p.xz*=rot(.35*sin(T*.07)+M.x*.25);
+ // a gentle sway around a fixed pose, so the band never drifts into a steep lean
+ p.xy*=rot(.62+.1*sin(T*.05)+M.x*.1);
+ p.yz*=rot(-1.22+.08*sin(T*.11)+M.y*.12);
+ p.xz*=rot(.22*sin(T*.07)+M.x*.22);
  float a=atan(p.z,p.x);
- float rad=1.14+.1*sin(2.*a+.6+T*.11);
+ float rad=1.16+.08*sin(2.*a+.6+T*.11);
  vec2 q=vec2(length(p.xz)-rad,p.y-.12*sin(a+T*.09));
  // one full turn of twist around the loop, drifting slowly, so the band folds over itself
  q*=rot(a+.9+T*.16);
- vec2 d=abs(q)-vec2(.3+.05*sin(a*3.-T*.13),.03);
- return (length(max(d,0.))+min(max(d.x,d.y),0.)-.13)*.55;
+ vec2 d=abs(q)-vec2(.3+.04*sin(a*3.-T*.13),.07);
+ return (length(max(d,0.))+min(max(d.x,d.y),0.)-.15)*.55;
 }
 vec3 nrm(vec3 p){vec2 e=vec2(.0015,-.0015);
  return normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));}
@@ -32,7 +33,7 @@ float shadow(vec3 p,vec3 L){float s=1.,t=.04;
  return clamp(s,0.,1.);}
 float ao(vec3 p,vec3 n){float o=0.,w=1.;
  for(int i=1;i<=4;i++){float h=.07*float(i);o+=(h-map(p+n*h))*w;w*=.62;}
- return clamp(1.-2.4*o,0.,1.);}
+ return clamp(1.-3.6*o,0.,1.);}
 float shade(vec3 p,vec3 rd){
  vec3 n=nrm(p),V=-rd,r=reflect(rd,n);
  vec3 L=normalize(vec3(-.55,.72,.62));
@@ -42,24 +43,24 @@ float shade(vec3 p,vec3 rd){
  float fill=max(dot(n,normalize(vec3(.7,-.2,.7))),0.);
  float fr=pow(1.-max(dot(n,V),0.),4.);
  // studio surroundings: dark floor, grey-white sky, one big soft box up-left and a strip light behind right
- float env=.04+.5*smoothstep(-.3,.85,r.y);
- env+=1.1*smoothstep(.72,.93,dot(r,normalize(vec3(-.6,.62,.5))));
- env+=.55*smoothstep(.8,.97,dot(r,normalize(vec3(.85,.15,-.5))));
- float spec=pow(max(dot(r,L),0.),60.)*sh;
+ float env=.02+.85*smoothstep(-.25,.8,r.y);
+ env+=1.6*smoothstep(.68,.92,dot(r,normalize(vec3(-.6,.62,.5))));
+ env+=.8*smoothstep(.78,.97,dot(r,normalize(vec3(.85,.15,-.5))));
+ float spec=pow(max(dot(r,L),0.),50.)*sh;
  float rim=pow(1.-max(dot(n,V),0.),2.5)*smoothstep(-.1,.5,dot(n,normalize(vec3(.7,.25,-.65))));
- float c=(.01+.95*dif+.1*fill)*oc*oc;
- c=mix(c,env*mix(.45,1.,sh)*oc,.35+.55*fr);
- c+=1.6*spec+.5*rim*oc;
- c=1.-exp(-c*4.8);
- return mix(.03,.975,c);
+ float c=(1.15*dif+.08*fill)*oc*oc;
+ c=mix(c,env*mix(.4,1.,sh)*oc*oc,.35+.55*fr);
+ c+=2.6*spec+.6*rim*oc;
+ c=1.-exp(-c*6.);
+ return mix(.012,.985,c*c*(3.-2.*c)*.35+c*.65);
 }
 void main(){
  vec2 uv=(gl_FragCoord.xy-.5*R)/S*.357;
  vec3 ro=vec3(0,0,4.2),rd=normalize(vec3(uv,-1.));
- float bg=.082+.03*(1.-smoothstep(0.,.6,length(uv)));
+ float bg=.075;
  float col=bg;
  // bounding sphere: background pixels skip the march
- float b=dot(ro,rd),cc=dot(ro,ro)-3.6,hd=b*b-cc;
+ float b=dot(ro,rd),cc=dot(ro,ro)-4.,hd=b*b-cc;
  if(hd>0.){
   float t=max(0.,-b-sqrt(hd)),tf=-b+sqrt(hd),d=1.,dm=1e3,tm=t;
   float pix=.357/S*1.5;
@@ -87,8 +88,9 @@ void main(){
  gl_FragColor=c/12.;}`;
 
 const ADVECT = `precision highp float;varying vec2 v;
-uniform sampler2D vel,src;uniform vec2 tx;uniform float dt,keep;
-void main(){vec2 c=v-dt*texture2D(vel,v).xy*tx;gl_FragColor=keep*texture2D(src,c);}`;
+uniform sampler2D vel,src;uniform vec2 tx;uniform float dt,keep,edge;
+void main(){vec2 c=v-dt*texture2D(vel,v).xy*tx;vec4 s=texture2D(src,c);
+ gl_FragColor=keep*s*mix(edge,1.,smoothstep(0.,.6,s.x));}`;
 
 const SPLAT = `precision highp float;varying vec2 v;
 uniform sampler2D src;uniform vec2 pt;uniform vec3 val;uniform float rad,asp;
@@ -113,7 +115,7 @@ void main(){
  gl_FragColor=vec4(texture2D(vel,v).xy-.5*vec2(r-l,t-b),0,1);}`;
 
 const FINAL = `precision highp float;varying vec2 v;
-uniform sampler2D sharp,soft,vel,dye;uniform vec2 tx,P;uniform float F,W,on,T,asp,spot;
+uniform sampler2D sharp,soft,vel,dye;uniform vec2 tx,P,G;uniform float F,W,on,T,asp,spot;
 float h2(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 void main(){
@@ -123,13 +125,27 @@ void main(){
  vec2 o=(v-P)*vec2(asp,1.);
  d=max(d,(1.-on)*spot*exp(-dot(o,o)/.012));
  // uneven, churning edge so the focus arrives in splashes and droplets and melts back the same way
- vec2 q=v*vec2(asp,1.)*16.+u*20.;
- float k=n2(q+T*.6)*.55+n2(q*2.2-T*.9)*.3+n2(q*4.7+T*1.3)*.15;
- float m=smoothstep(.4,.46,d+(k-.5)*1.25*min(1.,d*2.));
- vec2 lens=vec2(n2(q*1.1+T*.4),n2(q*1.1-T*.4+7.))-.5;
- vec2 bend=(u*W+lens*.035*min(1.,d*1.5))*m;
- float c=mix(texture2D(soft,v).r,texture2D(sharp,v-bend).r,m);
- gl_FragColor=vec4(vec3(mix(.082,c,F)),1);
+ vec2 q=v*vec2(asp,1.)*22.+u*24.;
+ float k=n2(q+T*.6)*.45+n2(q*2.3-T*.9)*.33+n2(q*5.1+T*1.3)*.22;
+ k=smoothstep(.28,.72,k);
+ float m=smoothstep(.42,.47,d+(k-.5)*1.1*min(1.,d*2.));
+ // specks and droplets where the edge is moving: small holes inside it, small drops thrown just outside it
+ float e=clamp(1.-abs(d-.44)/.38,0.,1.)*clamp(length(u)*90.+.5,0.,1.);
+ float s1=n2(q*3.4+u*60.+T*1.7),s2=n2(q*4.1-u*60.-T*1.3+3.);
+ m=max(m,smoothstep(.7,.74,s1)*e);
+ m*=1.-smoothstep(.72,.76,s2)*e*step(.47,d);
+ vec2 lens=vec2(n2(q*.9+T*.4),n2(q*.9-T*.4+7.))-.5;
+ vec2 bend=(u*W+lens*.012*min(1.,d*1.5))*m;
+ float sf=texture2D(soft,v).r;
+ float sh=texture2D(sharp,v-bend).r;
+ // the focused part reads crisper and a touch brighter: highlights lifted where they stand above the blur, never a
+ // darkened halo
+ sh=min(1.,sh+max(sh-texture2D(soft,v-bend).r,0.)*.35+.03*sh);
+ float c=mix(.075,mix(sf,sh,m),F);
+ // fine film grain, a new pattern every frame, strongest in the mid tones
+ float g=h2(gl_FragCoord.xy+G)-.5;
+ c+=g*(.06+.1*c*(1.-c));
+ gl_FragColor=vec4(vec3(c),1);
 }`;
 
 /** Pixel budget for the sharp render (CSS pixels, device pixel ratio ignored): it is the costly pass. */
@@ -148,7 +164,7 @@ export interface Liquid {
 type Target = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 
 /** Returns null when WebGL or the band shader is unavailable, so the caller shows the still image. */
-export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement, onLost: () => void): Liquid | null {
+export function startLiquid(canvas: HTMLCanvasElement, onLost: () => void): Liquid | null {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: false });
   if (!gl) return null;
   const programs: WebGLProgram[] = [];
@@ -249,7 +265,6 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   // render scale: within the pixel budget, and lowered if the device cannot keep up
   let quality = 1;
   let formPx = 1;
-  const gx = grain.getContext("2d");
   const freeAll = () => {
     free(sharpT);
     pyramid.forEach(free);
@@ -266,12 +281,9 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     const scale = Math.min(1, Math.sqrt(budget / (W * H))) * quality;
     const cw = Math.max(32, Math.round(W * scale));
     const ch = Math.max(32, Math.round(H * scale));
-    // the band's on-screen half size: about a third of a wide screen, most of a tall one, with margin either way
-    formPx = (W < H ? Math.min(0.4 * W, 0.27 * H) : Math.min(0.38 * W, 0.5 * H)) * scale;
-    if (grain.width !== W || grain.height !== H) {
-      grain.width = W;
-      grain.height = H;
-    }
+    // the band's on-screen half size: on a wide screen it fills the height and may bleed past top and bottom; on a
+    // tall one the whole form stays in view with a margin
+    formPx = (W < H ? Math.min(0.47 * W, 0.32 * H) : Math.min(0.4 * W, 0.57 * H)) * scale;
     // same render size (a phone's address bar, say): keep the targets and the fluid as they are
     if (sharpT && cw === canvas.width && ch === canvas.height) return;
     canvas.width = cw;
@@ -307,27 +319,6 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   };
   window.addEventListener("resize", onResize);
 
-  // a few pre-made noise tiles, drawn at random offsets every other frame
-  const tiles: HTMLCanvasElement[] = [];
-  try {
-    for (let k = 0; k < 6; k++) {
-      const c = document.createElement("canvas");
-      c.width = c.height = 256;
-      const x = c.getContext("2d");
-      if (!x) break; // no 2D canvas: the band still runs, just without grain
-      const im = x.createImageData(256, 256);
-      for (let i = 0; i < im.data.length; i += 4) {
-        const val = Math.random() * 255;
-        im.data[i] = im.data[i + 1] = im.data[i + 2] = val;
-        im.data[i + 3] = 255;
-      }
-      x.putImageData(im, 0, 0);
-      tiles.push(c);
-    }
-  } catch {
-    tiles.length = 0; // out of memory for the tiles: run without grain
-  }
-  const patterns = gx ? tiles.map((c) => gx.createPattern(c, "repeat")).filter((x): x is CanvasPattern => !!x) : [];
 
   // pointer: smoothed tilt, the motion since the last frame for the fluid, and a spot strength for the no-fluid case
   let mx = 0;
@@ -391,8 +382,8 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       const H = window.innerHeight;
       const pt: [number, number] = [px / W, 1 - py / H];
       const cap = (n: number) => Math.max(-60, Math.min(60, n));
-      const fx = cap((dx / W) * w * 3.5);
-      const fy = cap((-dy / H) * h * 3.5);
+      const fx = cap((dx / W) * w * 2.5);
+      const fy = cap((-dy / H) * h * 2.5);
       const amt = Math.min(1, Math.hypot(dx, dy) / 50);
       for (const [pair, val] of [
         [F.vel, [fx, fy, 0]],
@@ -434,6 +425,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.uniform2f(advect!.u("tx"), tx[0], tx[1]);
     gl.uniform1f(advect!.u("dt"), dt);
     gl.uniform1f(advect!.u("keep"), fade(0.95));
+    gl.uniform1f(advect!.u("edge"), 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     F.vel.reverse();
     // project: divergence, pressure, subtract the gradient
@@ -462,13 +454,13 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.uniform2f(advect!.u("tx"), tx[0], tx[1]);
     gl.uniform1f(advect!.u("dt"), dt);
     gl.uniform1f(advect!.u("keep"), fade(0.965));
+    gl.uniform1f(advect!.u("edge"), fade(0.93));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     F.dye.reverse();
   };
 
   const t0 = performance.now();
   let last = t0;
-  let f = 0;
   let raf = 0;
   let winT = 0;
   let winN = 0;
@@ -558,22 +550,16 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       gl.uniform1i(fin.u("dye"), 1);
     }
     gl.uniform1f(fin.u("on"), fluid ? 1 : 0);
-    gl.uniform1f(fin.u("W"), 0.06);
+    gl.uniform1f(fin.u("W"), 0.04);
     gl.uniform1f(fin.u("T"), t % 600);
     gl.uniform1f(fin.u("asp"), canvas.width / canvas.height);
     gl.uniform2f(fin.u("P"), px < 0 ? -9 : px / window.innerWidth, 1 - py / window.innerHeight);
     gl.uniform1f(fin.u("spot"), spot);
+    gl.uniform2f(fin.u("G"), Math.random() * 997, Math.random() * 991);
     // the band fades up out of the dark over the first second and a half
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
     gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (gx && patterns.length && (f++ & 1) === 0) {
-      gx.fillStyle = patterns[(Math.random() * patterns.length) | 0];
-      gx.save();
-      gx.translate(-Math.random() * 256, -Math.random() * 256);
-      gx.fillRect(0, 0, grain.width + 256, grain.height + 256);
-      gx.restore();
-    }
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
