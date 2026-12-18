@@ -247,7 +247,12 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 
 /* ---------- agent swarm ---------- */
 /* behind the text: the page has no section backgrounds, so the arrows run between and around the words */
-.swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+/* the build overlay: above the content, never in the way of the pointer */
+.swarm { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 35; pointer-events: none; }
+/* a block waiting for its agents: a wireframe of its box, the content laid out but not painted (only set by script, with motion allowed) */
+html.bp [data-build].bp-wait > * { opacity: 0; pointer-events: none; }
+html.bp [data-build].bp-wait { background: rgb(17 17 17 / 0.025); outline: 1px dashed rgb(17 17 17 / 0.2); outline-offset: -1px; }
+.badge-slot { min-width: 0; }
 #main { position: relative; z-index: 1; }
 .swarm-pill {
   position: fixed; right: var(--pad); bottom: 18px; z-index: 31; display: inline-flex; align-items: center; gap: 8px;
@@ -257,10 +262,11 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 }
 .swarm-pill.away { opacity: 0; pointer-events: none; }
 /* still reachable from the keyboard: it shows again while focused */
-.swarm-pill.away:focus-visible { opacity: 1; pointer-events: auto; }
+.swarm-pill.away:focus-within { opacity: 1; pointer-events: auto; }
+.swarm-pill button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.swarm-pill button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 760px) { .swarm-pill { right: 12px; bottom: 12px; min-height: 28px; padding: 0 10px; gap: 6px; font-size: 10px; } }
 .swarm-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f6bff; }
-.swarm-pill[aria-pressed="false"] .swarm-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
 html[data-intro="show"] .swarm-pill { display: none; }
 @media (prefers-reduced-motion: reduce) { .swarm-pill { display: none; } }
 
