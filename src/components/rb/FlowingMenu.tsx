@@ -353,7 +353,8 @@ function FlowingMenu({
         const lean =
           c.y === null || reduced
             ? 0
-            : clamp((c.y - (current.top + current.height / 2)) * s.magnet, -current.height * 0.3, current.height * 0.3);
+            : // a small lean toward the pointer, never so much that the band stops filling its row
+              clamp((c.y - (current.top + current.height / 2)) * s.magnet, -current.height * 0.06, current.height * 0.06);
         b.toTop = current.top + inset + lean;
         b.toBottom = current.top + current.height - inset + lean;
       } else if (b.index < 0) {
