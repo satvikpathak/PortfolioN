@@ -1,0 +1,204 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { crimefloorStat, projects, type Project } from "@/data/site";
+
+/**
+ * Full walkthrough in a native modal dialog: the page behind is inert, focus stays inside, Esc or a backdrop click
+ * closes it and focus returns to the button that opened it. The video loads only when the dialog opens.
+ */
+function WalkthroughDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !project) return;
+    const video = videoRef.current;
+    if (!dialog.open) dialog.showModal();
+    video?.focus();
+    return () => {
+      video?.pause();
+      if (dialog.open) dialog.close();
+    };
+  }, [project]);
+  return (
+    <dialog
+      ref={dialogRef}
+      className="walk"
+      aria-labelledby="walk-title"
+      onClose={(e) => {
+        if (!e.currentTarget.open) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+    >
+      {project?.walkthrough && (
+        <div>
+          <div className="walk-bar">
+            <h3 id="walk-title">{project.title}: walkthrough</h3>
+            <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close walkthrough">
+              Close
+            </button>
+          </div>
+          <video
+            ref={videoRef}
+            key={project.walkthrough}
+            src={project.walkthrough}
+            poster={project.image}
+            controls
+            autoPlay
+            muted
+            playsInline
+            preload="none"
+            aria-label={`${project.title} walkthrough video`}
+          />
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+/**
+ * Floating preview that trails the pointer over the list. One <video> element is reused, so at most one clip
+ * decodes at a time, and nothing plays while a walkthrough is open.
+ */
+function FloatingPreview({ project, on, paused }: { project: Project | null; on: boolean; paused: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (on && !paused) v.play().catch(() => {});
+    else v.pause();
+  }, [on, project, paused]);
+
+  useEffect(() => {
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let mx = 0;
+    let my = 0;
+    let fx = 0;
+    let fy = 0;
+    let lastX = 0;
+    let raf = 0;
+    const move = (e: PointerEvent) => {
+      mx = e.clientX;
+      my = e.clientY;
+    };
+    const tick = () => {
+      const el = box.current;
+      if (el) {
+        fx += (mx + 28 - fx) * 0.12;
+        fy += (my - el.offsetHeight / 2 - fy) * 0.12;
+        const rot = Math.max(-8, Math.min(8, (mx - lastX) * 0.4));
+        lastX += (mx - lastX) * 0.2;
+        el.style.transform = `translate3d(${fx}px,${fy}px,0) rotate(${rot}deg)`;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    raf = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+    };
+  }, []);
+
+  return (
+    <div ref={box} className={`float${on ? " on" : ""}`} aria-hidden="true">
+      <div className="float-in">
+        {project?.video ? (
+          <video
+            ref={video}
+            key={project.video}
+            src={project.video}
+            poster={project.image}
+            muted
+            loop
+            playsInline
+            preload="none"
+          />
+        ) : (
+          project && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={project.image} alt="" />
+          )
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function WorkList() {
+  const [hover, setHover] = useState<Project | null>(null);
+  const [last, setLast] = useState<Project | null>(null);
+  const [watching, setWatching] = useState<Project | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const flagStat = crimefloorStat;
+
+  return (
+    <>
+      <ol className="list" onPointerLeave={() => setHover(null)}>
+        {projects.map((p) => (
+          <li key={p.title} className="row" onPointerEnter={() => {
+              setHover(p);
+              setLast(p);
+            }} data-hot>
+            <div className="row-main">
+              <h3 className="cap">
+                {p.liveUrl ? (
+                  <a href={p.liveUrl} target="_blank" rel="noopener noreferrer" className="row-link">
+                    {p.title}
+                  </a>
+                ) : (
+                  p.title
+                )}
+              </h3>
+              <p className="row-sum">
+                {p.flagship && <strong>Flagship{flagStat ? ` · ${flagStat}` : ""}. </strong>}
+                {p.summary}
+              </p>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="row-thumb" src={p.image} alt="" loading="lazy" />
+            </div>
+            <div className="row-side">
+              <span className="row-kind">
+                <span className="k1">{p.kind}</span>
+                <span className="k2">{p.liveUrl ? "See live" : p.kind}</span>
+              </span>
+              <span className="row-year">{p.year}</span>
+              <span className="row-acts">
+                {p.walkthrough && (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    onClick={(e) => {
+                      opener.current = e.currentTarget;
+                      setWatching(p);
+                    }}
+                  >
+                    Watch walkthrough
+                  </button>
+                )}
+                {p.codeUrl && (
+                  <a href={p.codeUrl} target="_blank" rel="noopener noreferrer">
+                    Source
+                  </a>
+                )}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <FloatingPreview project={last} on={!!hover} paused={!!watching} />
+      <WalkthroughDialog
+        project={watching}
+        onClose={() => {
+          setWatching(null);
+          opener.current?.focus();
+        }}
+      />
+    </>
+  );
+}

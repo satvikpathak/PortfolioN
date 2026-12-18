@@ -1,0 +1,148 @@
+/** Everything the page says lives here, so copy changes never touch layout code. */
+
+export const person = {
+  name: "Satvik Pathak",
+  role: "SDE/FDE",
+  email: "satvikpathak007@gmail.com",
+  resume: "/resume.pdf",
+};
+
+/** Hero headline, one entry per line (each line reveals on its own). */
+export const headline = ["Hey. I'm Satvik", "Pathak, an SDE/FDE", "who ships products", "people play."];
+
+/** The tiny row of words across the intro screen. */
+export const introStrip = ["Software engineer", "Portfolio", "2026 showcase", "of", "Satvik", "Pathak"];
+
+export const about =
+  "I build full products end to end, from the interface people touch to the models and agents running underneath.";
+
+export const stack = ["Next.js", "FastAPI", "PyTorch", "three.js", "Postgres", "Claude API"];
+
+export const socials = [
+  { label: "GitHub", href: "https://github.com/satvikpathak" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/satvik-pathak-601833331/" },
+  { label: "X", href: "https://x.com/satvikpathak007" },
+  { label: "LeetCode", href: "https://leetcode.com/u/satvikpathak007/" },
+];
+
+/**
+ * Crimefloor's real reach, shown after "Flagship" exactly as written. Set to null to hide it.
+ * Source: Satvik's launch numbers (launch posts on LinkedIn, X, Instagram, Reddit, Product Hunt).
+ */
+export const crimefloorStat: string | null = "~10K impressions · 3,500+ page views";
+
+export interface Project {
+  title: string;
+  kind: string;
+  summary: string;
+  tags: string[];
+  liveUrl?: string;
+  codeUrl?: string;
+  image: string;
+  /** Short muted loop shown in the floating preview. */
+  video?: string;
+  /** Full walkthrough with controls, opened in a dialog. */
+  walkthrough?: string;
+  flagship?: boolean;
+  year: string;
+}
+
+export const projects: Project[] = [
+  {
+    title: "Crimefloor",
+    kind: "Live game",
+    summary:
+      "Weekly murder mysteries solved on a 3D evidence floor: read statements, receipts and texts, pin what matters, make one accusation.",
+    tags: ["Next.js 16", "three.js WebGPU", "PostgreSQL", "Drizzle", "Better Auth", "Stripe"],
+    liveUrl: "https://crimefloor.com/",
+    image: "/projects/crimefloor.jpg",
+    video: "/projects/crimefloor.mp4",
+    walkthrough: "/projects/crimefloor-walkthrough.mp4",
+    flagship: true,
+    year: "2026",
+  },
+  {
+    title: "Northstar",
+    kind: "AI agents",
+    summary:
+      "Five tool-using agents scope, research, plan and review a project, backed by two classifiers I trained on 1.1M arXiv papers and 108k dataset cards.",
+    tags: ["Next.js", "FastAPI", "Claude API", "PyTorch", "RAG", "Cloudflare Workers"],
+    liveUrl: "https://northstar-edge.northstar-app.workers.dev/",
+    codeUrl: "https://github.com/satvikpathak/Northstar",
+    image: "/projects/northstar.jpg",
+    video: "/projects/northstar.mp4",
+    walkthrough: "/projects/northstar-walkthrough.mp4",
+    year: "2026",
+  },
+  {
+    title: "Cresco",
+    kind: "AI career engine",
+    summary: "GenAI career platform: readiness audits, weekly execution sprints and portfolio blueprints.",
+    tags: ["Next.js", "TypeScript", "AWS S3"],
+    liveUrl: "https://careeros-smoky.vercel.app/",
+    image: "/projects/career.png",
+    year: "2026",
+  },
+  {
+    title: "Latent Immune System",
+    kind: "ML research",
+    summary:
+      "Finds an insecure-code direction inside Qwen2.5-Coder with multi-layer PCA and subtracts it while the model writes. One dial, seven layers, no fine-tuning.",
+    tags: ["PyTorch", "TransformerLens", "Qwen2.5-Coder", "PCA", "Pyodide"],
+    liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
+    codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
+    image: "/projects/latent-immune-system.jpg",
+    video: "/projects/latent-immune-system.mp4",
+    walkthrough: "/projects/latent-immune-system-walkthrough.mp4",
+    year: "2026",
+  },
+  {
+    title: "Cryptex",
+    kind: "Frontend",
+    summary: "Crypto dashboard and portfolio manager.",
+    tags: ["Next.js", "TypeScript", "Tailwind CSS"],
+    liveUrl: "https://cryptex-qcef09hxg-satvik-pathaks-projects.vercel.app/",
+    image: "/projects/cryptex.png",
+    year: "2025",
+  },
+  {
+    title: "eCom dashboard",
+    kind: "Full stack",
+    summary: "E-commerce admin dashboard with realtime updates over Pusher and SWR data fetching.",
+    tags: ["Next.js", "TypeScript", "Pusher", "SWR"],
+    liveUrl: "https://dashboard-ecom-uhuu.vercel.app/login",
+    image: "/projects/dashboard.png",
+    year: "2025",
+  },
+  {
+    title: "Hackathon Club",
+    kind: "Full stack",
+    summary: "Talent sharing and hackathon finder for a student club.",
+    tags: ["React", "Node.js", "MongoDB", "Tailwind CSS"],
+    liveUrl: "https://hackathon-club-frontend.vercel.app/",
+    image: "/projects/hack.png",
+    year: "2024",
+  },
+  {
+    title: "Email Assistant",
+    kind: "AI tool",
+    summary: "Gmail helper with smart replies and inbox organisation.",
+    tags: ["Next.js", "TypeScript", "Gemini AI", "Gmail API"],
+    liveUrl: "https://email-assistant-roan.vercel.app/",
+    image: "/projects/email.png",
+    year: "2025",
+  },
+];
+
+export const experience = [
+  { title: "Stealth startup", role: "SDE/FDE", period: "Sep 2026 – present" },
+  { title: "CyberthonAI", role: "1st of 82 teams, national hackathon", period: "2025" },
+  { title: "DRDO", role: "Full stack intern", period: "2025" },
+  { title: "IPD Expo", role: "Winner, two years running", period: "2024 – 2025" },
+  { title: "B.Tech CSE", role: "Computer Science & Engineering", period: "2023 – present" },
+];
+
+export const certificates = [
+  { title: "DRDO internship", issuer: "Defence Research & Development Organisation", href: "/drdo.pdf", year: "2025" },
+  { title: "Full stack web development", issuer: "Udemy", href: "/udemy.pdf", year: "2024" },
+];

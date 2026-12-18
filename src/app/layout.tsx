@@ -1,25 +1,39 @@
 import type { ReactNode } from "react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { Archivo, Inter } from "next/font/google";
 import "./globals.css";
 
+const display = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display", display: "swap" });
+const body = Inter({ subsets: ["latin"], variable: "--font-body", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "Satvik Pathak | Coding Enthusiast",
+  metadataBase: new URL("https://portfolio-n-lilac.vercel.app"),
+  title: "Satvik Pathak — SDE/FDE",
   description:
-    "Portfolio of Satvik Pathak — CSE student and coding enthusiast building efficient and scalable web applications.",
+    "Satvik Pathak, SDE/FDE. Full stack products and the ML underneath them: Crimefloor, Northstar, Latent Immune System and more.",
+  openGraph: {
+    title: "Satvik Pathak — SDE/FDE",
+    description: "Full stack products and the ML underneath them.",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image", title: "Satvik Pathak — SDE/FDE" },
 };
+
+export const viewport: Viewport = { themeColor: "#0b0b0b" };
+
+/**
+ * Runs before first paint: decides whether this visit shows the intro gate. Without JS the attribute is never set,
+ * so the intro stays hidden and the page is fully readable (crawlers, no-JS, failed scripts).
+ */
+const introScript = `(function(){var d=document.documentElement;var seen=false;try{seen=sessionStorage.getItem("sp-intro")==="1"}catch(e){}d.setAttribute("data-intro",seen?"skip":"show");if(seen){setTimeout(function(){d.classList.add("ready")},60)}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
-        <link
-          href="https://api.fontshare.com/v2/css?f[]=satoshi@300,400,500,600,700,800,900&display=swap"
-          rel="stylesheet"
-        />
+        <script dangerouslySetInnerHTML={{ __html: introScript }} />
       </head>
-      <body className="antialiased">
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
