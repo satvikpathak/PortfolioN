@@ -120,10 +120,15 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       return s;
     };
     const pr = gl.createProgram()!;
-    gl.attachShader(pr, mk(gl.VERTEX_SHADER, VS));
-    gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs));
+    const vs = mk(gl.VERTEX_SHADER, VS);
+    const ps = mk(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(pr, vs);
+    gl.attachShader(pr, ps);
     gl.bindAttribLocation(pr, 0, "p");
     gl.linkProgram(pr);
+    // the program keeps what it needs; the shader objects can go now
+    gl.deleteShader(vs);
+    gl.deleteShader(ps);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
       gl.deleteProgram(pr);
       return null;
@@ -353,8 +358,9 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     sy += (my - sy) * 0.035;
     vel *= 0.96;
     if (!ringT) {
-      // could not allocate the render target: give up and show the still image
-      onCtxLost();
+      // could not allocate the render target: free everything and show the still image
+      destroy();
+      onLost();
       return;
     }
     draw(ring, ringT, ringT.w, ringT.h);

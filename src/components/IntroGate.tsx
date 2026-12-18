@@ -44,7 +44,13 @@ export default function IntroGate() {
         liquidRef.current = null;
         markReady();
         // deep links (/#work) land where they point once the intro is gone
-        const target = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null;
+        let id = window.location.hash.slice(1);
+        try {
+          id = decodeURIComponent(id);
+        } catch {
+          // a malformed fragment: look it up as written
+        }
+        const target = id ? document.getElementById(id) : null;
         if (target) {
           target.scrollIntoView();
           if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
@@ -102,6 +108,14 @@ export default function IntroGate() {
     return () => {
       window.clearTimeout(timer.current);
       window.removeEventListener("keydown", onKey);
+      // unmounted mid-wipe: never leave the page hidden behind a gate that is gone
+      if (leaving.current && html.getAttribute("data-intro") === "show") {
+        html.setAttribute("data-intro", "done");
+        const m = document.getElementById("main");
+        m?.removeAttribute("aria-hidden");
+        if (m) m.inert = false;
+        markReady();
+      }
       liquidRef.current?.destroy();
       liquidRef.current = null;
     };
