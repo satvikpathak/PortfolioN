@@ -180,7 +180,7 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
   grid-column: 1; grid-row: 1; align-self: start; margin: 0; white-space: nowrap; position: relative; z-index: 1;
   /* as wide as the longest line allows, and never taller than the screen leaves for it */
   font-size: min(calc((100vw - 2 * var(--pad) - var(--card-w) - var(--col-gap)) / var(--hk, 7.85)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
-  font-size: min(calc((100cqw - var(--card-w) - var(--col-gap)) / var(--hk, 7.85)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
+  font-size: min(calc((100cqw - var(--card-w) - var(--col-gap)) / var(--hk, 7.85)), max(28px, calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94))));
 }
 .hero-foot {
   grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(12px, 1.6vw, 24px); align-items: end;
@@ -327,8 +327,8 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 .badge .lanyard { position: absolute; inset: -60px 0 0; height: auto; }
 /* in the hero: the canvas runs from the top of the screen (behind the nav) down to the facts row */
 .hero-badge {
-  position: absolute; z-index: 2; top: calc(-1 * var(--nav-h)); right: max(0px, calc(var(--pad) - 30px));
-  width: calc(var(--card-w) + 60px); height: calc(var(--card-w) * 1.41 + var(--nav-h) + var(--hero-pt) + 9svh);
+  position: absolute; z-index: 2; top: calc(-1 * var(--nav-h)); right: var(--pad);
+  width: var(--card-w); height: calc(var(--card-w) * 1.41 + var(--nav-h) + var(--hero-pt) + 9svh);
 }
 .hero .badge { position: absolute; inset: 0; min-height: 0; padding-top: calc(var(--nav-h) + var(--hero-pt) + 4svh); }
 .hero .badge .lanyard { inset: 0; }
@@ -409,14 +409,15 @@ html[data-intro="show"] .swarm-pill { display: none; }
     /* on a phone the card hangs in a short band above the headline, at the right */
     --nav-h: 52px; --lines: 5; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(118px, 18svh, 150px);
     --reserve: calc(clamp(250px, 40svh, 340px) + var(--badge-h));
-    grid-template-rows: var(--badge-h) auto 1fr auto;
+    grid-template-rows: var(--badge-h) auto 1fr auto; row-gap: 0;
   }
+  .hero h1 { margin-bottom: 18px; }
   .hero h1 { grid-row: 2; }
   .hero-foot { grid-row: 4; }
   .hero-badge { right: 0; width: 160px; height: calc(var(--badge-h) + var(--nav-h) + var(--hero-pt)); }
   .hero .badge { padding-top: calc(var(--nav-h) + 6px); }
   .hero .badge-card { width: 96px; border-radius: 8px; }
-  .hero .badge-card b { margin-top: 10%; font-size: 9px; }
+  .hero .badge-card b { margin-top: 10%; font-size: 8px; white-space: nowrap; letter-spacing: 0; }
   .hero .badge-card i, .hero .badge-card small { display: none; }
   .hero .badge:not(.badge-3d)::before { height: calc(var(--nav-h) + 6px); width: 6px; margin-left: -3px; }
   .hero-foot { border-top: 0; }
