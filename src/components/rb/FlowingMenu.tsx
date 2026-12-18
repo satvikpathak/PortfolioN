@@ -642,11 +642,25 @@ function FlowingMenu({
       });
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    // a tap opens the tapped row; once the finger lifts, the middle row takes over again
+    let tap = 0;
+    const onTapEnd = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch' || !io) return;
+      window.clearTimeout(tap);
+      tap = window.setTimeout(pick, 700);
+    };
+    list.addEventListener('pointerup', onTapEnd);
+    list.addEventListener('pointercancel', onTapEnd);
     const setup = () => {
+      const was = !!io;
       io?.disconnect();
       io = null;
       inMiddle.clear();
-      if (!touch.matches) return;
+      if (!touch.matches) {
+        // a mouse arrived (a tablet with a trackpad): close the band the middle row had opened
+        if (was && band.current.index >= 0) releaseRef.current('bottom');
+        return;
+      }
       io = new IntersectionObserver(
         entries => {
           entries.forEach(e => (e.isIntersecting ? inMiddle.add(e.target) : inMiddle.delete(e.target)));
@@ -661,6 +675,9 @@ function FlowingMenu({
     return () => {
       io?.disconnect();
       cancelAnimationFrame(raf);
+      window.clearTimeout(tap);
+      list.removeEventListener('pointerup', onTapEnd);
+      list.removeEventListener('pointercancel', onTapEnd);
       window.removeEventListener('scroll', onScroll);
       touch.removeEventListener('change', setup);
     };

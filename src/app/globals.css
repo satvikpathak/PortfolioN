@@ -454,8 +454,11 @@ html[data-intro="show"] .swarm-pill { display: none; }
   .work-menu .flowing-menu__meta, .work-menu .flowing-menu__index { display: none; }
   .row-extra { grid-template-columns: 1fr; padding-left: var(--pad); }
   .row-media { display: block; margin-top: 8px; }
-  /* with JavaScript the rows open one at a time in the middle of the screen, like the hover bands: no static picture */
-  html[data-intro] .row-media { display: none; }
+  /* on touch screens with JavaScript the rows open one at a time in the middle of the screen: no static picture.
+     A narrow window with a mouse keeps the picture (its rows open on hover only) */
+  @media (hover: none), (pointer: coarse) {
+    html[data-intro] .row-media { display: none; }
+  }
   .row { grid-template-columns: 1fr auto; }
   .row h3 { grid-column: 1 / -1; }
 }
