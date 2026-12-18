@@ -43,6 +43,11 @@ export default function Swarm() {
   const [usable, setUsable] = useState(false);
   const onRef = useRef(on);
 
+  // once the pill has rendered, place it (on phones it starts out of the way)
+  useEffect(() => {
+    if (usable) window.dispatchEvent(new Event("swarm:place"));
+  }, [usable]);
+
   useEffect(() => {
     onRef.current = on;
     window.dispatchEvent(new Event("swarm:toggle"));
@@ -334,7 +339,7 @@ export default function Swarm() {
       raf = requestAnimationFrame(frame);
     }
 
-    // the pill steps aside while the page scrolls (on phones it stays away until the end of the page)
+    // the pill steps aside while the page scrolls
     let pillTimer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       dirty = true;
@@ -343,16 +348,29 @@ export default function Swarm() {
       clearTimeout(pillTimer);
       pillTimer = setTimeout(placePill, 700);
     };
-    // phones: the pill only shows at the end of the page, over the footer's empty bottom band, never over a link
+    // once scrolling stops the pill comes back, unless a link or button sits under it; then it stays out of the way
     function placePill() {
       const pill = pillRef.current;
       if (!pill) return;
-      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
-      pill.classList.toggle("away", phone && !end);
+      const r = pill.getBoundingClientRect();
+      let covers = false;
+      // the corners and middle of the pill, pushed out a few pixels so a link just at its edge counts too
+      for (const x of [r.left - 4, r.left + r.width / 2, r.right + 4]) {
+        for (const y of [r.top - 4, r.bottom + 4]) {
+          const under = document.elementsFromPoint(x, y);
+          if (under.some((el) => !pill.contains(el) && el.closest("a, button, input, select, textarea, video, [role='button']"))) covers = true;
+        }
+      }
+      pill.classList.toggle("away", covers);
     }
+
     const onResize = () => {
       size();
       dirty = true;
+      // size() clears the canvas: draw again even if the loop had gone idle
+      lastInput = performance.now();
+      wake();
+      placePill();
     };
     const onVis = () => {
       if (document.hidden) return sleep();
@@ -368,14 +386,13 @@ export default function Swarm() {
     window.addEventListener("keydown", onInput);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("swarm:toggle", onToggle);
+    window.addEventListener("swarm:place", placePill);
     reduce.addEventListener("change", onToggle);
     // the swarm starts once the visitor is through the intro
-    let placeTimer: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       setUsable(true);
       lastInput = performance.now();
       wake();
-      placeTimer = setTimeout(placePill, 0);
     };
     if (document.documentElement.classList.contains("ready")) start();
     else window.addEventListener("site:ready", start, { once: true });
@@ -390,9 +407,9 @@ export default function Swarm() {
       window.removeEventListener("pointerdown", onInput);
       window.removeEventListener("keydown", onInput);
       clearTimeout(pillTimer);
-      clearTimeout(placeTimer);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("swarm:toggle", onToggle);
+      window.removeEventListener("swarm:place", placePill);
       window.removeEventListener("site:ready", start);
     };
   }, []);
