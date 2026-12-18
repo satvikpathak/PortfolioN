@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useTheme } from "./ThemeProvider";
 
 interface TubesCursorApp {
+  three?: { minPixelRatio?: number; maxPixelRatio?: number; resize?: () => void };
   tubes: {
     setColors: (colors: string[]) => void;
     setLightsColors: (colors: string[]) => void;
@@ -44,6 +45,15 @@ export default function TubesCursor() {
             },
           },
         });
+
+        // The library renders at a fixed 2x pixel ratio (4x the pixels of a normal screen) every frame, which starved
+        // the page and its videos of frames. Draw at the screen's own ratio, at most 1.5.
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+        if (app.three?.resize) {
+          app.three.minPixelRatio = pixelRatio;
+          app.three.maxPixelRatio = pixelRatio;
+          app.three.resize();
+        }
 
         appRef.current = app;
       } catch (err) {

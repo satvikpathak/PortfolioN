@@ -1,8 +1,8 @@
 "use client";
 
-import { HiExternalLink, HiCode } from "react-icons/hi";
+import { HiExternalLink, HiCode, HiPlay, HiX } from "react-icons/hi";
 import Image from "next/image";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 interface Project {
   title: string;
@@ -13,6 +13,8 @@ interface Project {
   image?: string;
   /** Short muted loop shown instead of the image (image is its poster). */
   video?: string;
+  /** Full walkthrough with controls, opened from the card. */
+  walkthrough?: string;
 }
 
 const projects: Project[] = [
@@ -22,8 +24,9 @@ const projects: Project[] = [
       "Weekly murder mysteries you solve on a 3D evidence floor: explore suspects and locations as clusters of evidence cards, read statements, receipts and texts, pin what matters and make one accusation.",
     tags: ["Next.js 16", "three.js WebGPU", "PostgreSQL", "Drizzle", "Better Auth", "Stripe"],
     liveUrl: "https://crimefloor.com/",
-    image: "/projects/crimefloor.png",
+    image: "/projects/crimefloor.jpg",
     video: "/projects/crimefloor.mp4",
+    walkthrough: "/projects/crimefloor-walkthrough.mp4",
   },
   {
     title: "Northstar",
@@ -32,18 +35,9 @@ const projects: Project[] = [
     tags: ["Next.js", "FastAPI", "Claude API", "PyTorch", "RAG", "Cloudflare Workers"],
     liveUrl: "https://northstar-edge.northstar-app.workers.dev/",
     codeUrl: "https://github.com/satvikpathak/Northstar",
-    image: "/projects/northstar.png",
+    image: "/projects/northstar.jpg",
     video: "/projects/northstar.mp4",
-  },
-  {
-    title: "Latent Immune System",
-    description:
-      "Representation engineering for safer code LLMs: finds an \"insecure code\" direction in Qwen2.5-Coder-1.5B's residual stream with multi-layer PCA and subtracts it while the model writes code. No fine-tuning, one dial across seven layers, and an interactive explainer with an in-browser detector.",
-    tags: ["PyTorch", "TransformerLens", "Qwen2.5-Coder", "PCA", "Pyodide"],
-    liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
-    codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
-    image: "/projects/latent-immune-system.png",
-    video: "/projects/latent-immune-system.mp4",
+    walkthrough: "/projects/northstar-walkthrough.mp4",
   },
   {
     title: "Cresco",
@@ -52,6 +46,17 @@ const projects: Project[] = [
     tags: ["Next.js", "TypeScript", "AWS S3", "Full-stack"],
     liveUrl: "https://careeros-smoky.vercel.app/",
     image: "/projects/career.png",
+  },
+  {
+    title: "Latent Immune System",
+    description:
+      "Representation engineering for safer code LLMs: finds an \"insecure code\" direction in Qwen2.5-Coder-1.5B's residual stream with multi-layer PCA and subtracts it while the model writes code. No fine-tuning, one dial across seven layers, and an interactive explainer with an in-browser detector.",
+    tags: ["PyTorch", "TransformerLens", "Qwen2.5-Coder", "PCA", "Pyodide"],
+    liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
+    codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
+    image: "/projects/latent-immune-system.jpg",
+    video: "/projects/latent-immune-system.mp4",
+    walkthrough: "/projects/latent-immune-system-walkthrough.mp4",
   },
   {
     title: "Cryptex (Frontend)",
@@ -97,22 +102,57 @@ function prefersReducedMotion() {
   return window.matchMedia(REDUCED_MOTION).matches;
 }
 
-/** Plays a muted loop only while the card is on screen; shows the still image under reduced motion. */
+/**
+ * One card preview plays at a time: the most visible one. Nothing plays while a walkthrough is open or the tab is
+ * hidden, so the page never decodes several videos at once next to the particle background.
+ */
+const previews = new Map<HTMLVideoElement, number>();
+let walkthroughOpen = false;
+function updatePreviews() {
+  let best: HTMLVideoElement | null = null;
+  let bestRatio = 0.5;
+  if (!walkthroughOpen && document.visibilityState === "visible") {
+    for (const [video, ratio] of previews) {
+      if (ratio > bestRatio) {
+        best = video;
+        bestRatio = ratio;
+      }
+    }
+  }
+  for (const video of previews.keys()) {
+    if (video === best) {
+      if (video.paused) video.play().catch(() => {});
+    } else if (!video.paused) video.pause();
+  }
+}
+function setWalkthroughOpen(open: boolean) {
+  walkthroughOpen = open;
+  updatePreviews();
+}
+
+/** Plays a muted loop while its card is the most visible one; shows the still image under reduced motion. */
 function ProjectVideo({ src, poster, title }: { src: string; poster?: string; title: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const reduced = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion, () => false);
   useEffect(() => {
     const video = ref.current;
     if (!video || reduced) return;
+    previews.set(video, 0);
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) video.play().catch(() => {});
-        else video.pause();
+        previews.set(video, entry.isIntersecting ? entry.intersectionRatio : 0);
+        updatePreviews();
       },
-      { threshold: 0.25 },
+      { threshold: [0, 0.25, 0.5, 0.75, 1] },
     );
     observer.observe(video);
-    return () => observer.disconnect();
+    document.addEventListener("visibilitychange", updatePreviews);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", updatePreviews);
+      previews.delete(video);
+      video.pause();
+    };
   }, [reduced]);
   if (reduced && poster) {
     return <Image src={poster} alt={`${title} screenshot`} fill className="object-cover object-top" />;
@@ -127,14 +167,82 @@ function ProjectVideo({ src, poster, title }: { src: string; poster?: string; ti
       playsInline
       preload="none"
       aria-label={`${title} preview`}
-      className="absolute inset-0 h-full w-full object-cover object-top group-hover:scale-105 transition-transform duration-700"
+      className="absolute inset-0 h-full w-full object-cover object-top"
     />
   );
 }
 
+/**
+ * Full walkthrough in a native modal dialog: the page behind it is inert and focus stays inside, Esc closes it, and so
+ * does a click on the backdrop. The video loads only when the dialog opens.
+ */
+function WalkthroughDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !project) return;
+    const video = videoRef.current;
+    setWalkthroughOpen(true);
+    if (!dialog.open) dialog.showModal();
+    video?.focus();
+    return () => {
+      video?.pause();
+      if (dialog.open) dialog.close();
+      setWalkthroughOpen(false);
+    };
+  }, [project]);
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="walkthrough-title"
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+      className="m-auto w-[min(92vw,1100px)] max-h-[92vh] p-0 rounded-2xl overflow-hidden backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+      style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--card-border)" }}
+    >
+      {project?.walkthrough && (
+        <div className="flex flex-col">
+          <div className="flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
+            <h3 id="walkthrough-title" className="text-sm sm:text-base font-bold">
+              {project.title}: walkthrough
+            </h3>
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close walkthrough"
+              className="flex items-center justify-center w-8 h-8 rounded-lg border transition-opacity hover:opacity-70"
+              style={{ borderColor: "var(--card-border)" }}
+            >
+              <HiX className="w-4 h-4" />
+            </button>
+          </div>
+          <video
+            ref={videoRef}
+            key={project.walkthrough}
+            src={project.walkthrough}
+            poster={project.image}
+            controls
+            autoPlay
+            muted
+            playsInline
+            preload="none"
+            aria-label={`${project.title} walkthrough video`}
+            className="w-full max-h-[calc(92vh-56px)] bg-black"
+          />
+        </div>
+      )}
+    </dialog>
+  );
+}
+
 export default function ProjectsSection() {
+  const [watching, setWatching] = useState<Project | null>(null);
   return (
     <div className="space-y-6">
+      <WalkthroughDialog project={watching} onClose={() => setWatching(null)} />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {projects.map((project) => (
           <div
@@ -206,7 +314,19 @@ export default function ProjectsSection() {
                 ))}
               </div>
 
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
+                {project.walkthrough && (
+                  <button
+                    type="button"
+                    onClick={() => setWatching(project)}
+                    aria-haspopup="dialog"
+                    className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg
+                               border transition-all duration-300 hover:scale-105"
+                    style={{ borderColor: "var(--card-border)", color: "var(--foreground)" }}
+                  >
+                    <HiPlay className="w-3.5 h-3.5" /> Watch walkthrough
+                  </button>
+                )}
                 {project.liveUrl && (
                   <a
                     href={project.liveUrl}
