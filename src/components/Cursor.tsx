@@ -19,6 +19,12 @@ export default function Cursor() {
     const move = (e: PointerEvent) => {
       mx = e.clientX;
       my = e.clientY;
+      if (!html.classList.contains("cur-live")) {
+        // first move: start both at the pointer and show them, rather than at the corner
+        rx = mx;
+        ry = my;
+        html.classList.add("cur-live");
+      }
       if (!running) {
         running = true;
         raf = requestAnimationFrame(tick);
@@ -42,7 +48,7 @@ export default function Cursor() {
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", move);
-      html.classList.remove("has-cursor");
+      html.classList.remove("has-cursor", "cur-live");
     };
   }, []);
   return (

@@ -76,6 +76,7 @@ html.has-cursor .cur-dot, html.has-cursor .cur-ring {
   border-radius: 50%; mix-blend-mode: difference;
 }
 html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
+html.has-cursor:not(.cur-live) .cur-dot, html.has-cursor:not(.cur-live) .cur-ring { visibility: hidden; }
 .cur-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #fff; }
 .cur-ring {
   width: 38px; height: 38px; margin: -19px 0 0 -19px; border: 1px solid #fff;
