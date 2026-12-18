@@ -107,8 +107,12 @@ async function run(base) {
     check(r.status === 200 && age >= 86400, `${media} cached for at least a day`, `${r.status} ${cc}`);
     fileHeaders(media, r);
   }
-  const img = await get(base, `/_next/image?url=${encodeURIComponent(media || "/icon.jpg")}&w=640&q=75`);
-  check(!(img.status === 200 && /^image\//.test(img.headers.get("content-type") || "")), "/_next/image optimizer is off", `${img.status} ${img.headers.get("content-type")}`);
+  // a real image (a video URL gives 400 whatever the setting); every listed width is allowed by default
+  for (const src of ["/icon.jpg", "/projects/thumbs/crimefloor.webp"]) {
+    const img = await get(base, `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
+    const ok = !(img.status === 200 && /^image\//.test(img.headers.get("content-type") || ""));
+    check(ok, `/_next/image does not transform ${src}`, `${img.status} ${img.headers.get("content-type")}`);
+  }
   for (const p of ["/robots.txt", "/sitemap.xml"]) {
     const r = await get(base, p);
     check(r.status === 200, `${p} answers 200`, String(r.status));
