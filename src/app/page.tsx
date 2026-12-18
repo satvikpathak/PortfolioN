@@ -140,6 +140,13 @@ export default function HomePage() {
           </div>
         </footer>
       </div>
+      {/* Before hydration: hide the page from screen readers while the intro covers it (JS only, so no-JS readers keep it). */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            'if(document.documentElement.getAttribute("data-intro")==="show")document.getElementById("main").setAttribute("aria-hidden","true")',
+        }}
+      />
     </>
   );
 }
