@@ -1,13 +1,7 @@
 /* ScrollReveal from React Bits by David Haz, MIT + Commons Clause: see THIRD_PARTY_NOTICES.md. */
-.scroll-reveal {
-  margin: 20px 0;
-}
-
+/* type and spacing come from the element it is used on */
 .scroll-reveal-text {
   display: block;
-  font-size: clamp(1.6rem, 4vw, 3rem);
-  line-height: 1.5;
-  font-weight: 600;
 }
 
 .scroll-reveal-word,

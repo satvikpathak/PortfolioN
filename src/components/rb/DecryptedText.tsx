@@ -1,7 +1,8 @@
 /*
  * DecryptedText from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/DecryptedText-TS-CSS). Changed: a plain <span> wrapper instead of motion.span, so the page does not ship the motion library.
+ * Added with the shadcn CLI (https://reactbits.dev/r/DecryptedText-TS-CSS). Changed: a plain <span> wrapper instead of motion.span, so the page does not ship the motion library;
+ * view-triggered text is rendered in full (server and client) and only scrambled when it comes into view.
  */
 'use client';
 
@@ -182,7 +183,7 @@ export default function DecryptedText({
     return source.length ? source : letters;
   }, [useOriginalCharsOnly, chars, characters]);
 
-  const startsHidden = animateOn === 'click' || animateOn === 'view' || animateOn === 'inViewHover';
+  const startsHidden = animateOn === 'click';
   const hoverable = animateOn === 'hover' || animateOn === 'inViewHover';
   const local = hoverable && hoverRadius > 0;
   const step = Math.max(16, speed);
@@ -445,8 +446,7 @@ export default function DecryptedText({
     if (!engine) return;
     engine.stopRun();
     playedRef.current = false;
-    const hidden =
-      animateOn === 'click' || ((animateOn === 'view' || animateOn === 'inViewHover') && !prefersReducedMotion());
+    const hidden = animateOn === 'click';
     targetRef.current = !hidden;
     maskRef.current = chars.map(char => !hidden || isSpace(char));
     heatRef.current = chars.map(() => 0);
@@ -501,7 +501,7 @@ export default function DecryptedText({
         if (!visible) return;
         if (viewTrigger && !playedRef.current) {
           playedRef.current = true;
-          engineRef.current?.startRun(true);
+          engineRef.current?.startRun(true, { from: chars.map(char => isSpace(char)) });
         }
         const resume = pendingRef.current;
         pendingRef.current = null;

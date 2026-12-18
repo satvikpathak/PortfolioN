@@ -142,7 +142,7 @@ function FlowingMenu({
   className = '',
   style
 }: FlowingMenuProps) {
-  const rootRef = useRef<HTMLElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const rows = useRef<Row[]>([]);
   const marquees = useRef<Marquee[]>([]);
@@ -625,17 +625,16 @@ function FlowingMenu({
   const LabelTag = labelTag;
 
   return (
-    <nav
+    <div
       ref={rootRef}
       className={[ROOT, className].filter(Boolean).join(' ')}
       style={
         { backgroundColor: bgColor, color: textColor, '--flowing-menu-border': borderColor, ...style } as CSSProperties
       }
-      aria-label={ariaLabel}
       data-align={align === 'left' ? 'left' : 'center'}
       data-shape={shape}
     >
-      <ul ref={listRef} className={LIST} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
+      <ul ref={listRef} className={LIST} aria-label={ariaLabel} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave}>
         {items.map((item, index) => {
           const active = index === activeIndex;
           const handlers = linkHandlers(item, index);
@@ -750,7 +749,7 @@ function FlowingMenu({
           })}
         </div>
       )}
-    </nav>
+    </div>
   );
 }
 
