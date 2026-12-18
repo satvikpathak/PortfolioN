@@ -164,6 +164,7 @@ export default function WorkList() {
         showIndex
         showArrow
         intro={false}
+        centreLive
         imageShape="rounded"
         speed={70}
         followCursor={0.35}

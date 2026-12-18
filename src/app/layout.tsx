@@ -41,7 +41,7 @@ const themeScript = `(function(){var d=document.documentElement,t;try{t=localSto
  * (js-on is set by IntroGate), the intro removes itself after 6 s so it can never trap a visitor. Crawlers and link
  * preview bots skip it, so they see the page as rendered.
  */
-const introScript = `(function(){var d=document.documentElement;var seen=/bot|crawl|spider|slurp|lighthouse|facebookexternalhit|embedly|bingpreview/i.test(navigator.userAgent);d.setAttribute("data-intro",seen?"skip":"show");if(seen){setTimeout(function(){d.classList.add("ready")},60)}else{setTimeout(function(){if(!d.classList.contains("js-on")){d.setAttribute("data-intro","done");var m=document.getElementById("main");if(m){m.removeAttribute("aria-hidden");m.inert=false}d.classList.add("ready")}},6000)}})();`;
+const introScript = `(function(){var d=document.documentElement;var seen=/bot[-/]|(^|[^a-z])bot([^a-z]|$)|crawl|spider|slurp|lighthouse|facebookexternalhit|embedly|bingpreview/i.test(navigator.userAgent);d.setAttribute("data-intro",seen?"skip":"show");if(seen){setTimeout(function(){d.classList.add("ready")},60)}else{setTimeout(function(){if(!d.classList.contains("js-on")){d.setAttribute("data-intro","done");var m=document.getElementById("main");if(m){m.removeAttribute("aria-hidden");m.inert=false}d.classList.add("ready")}},6000)}})();`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
