@@ -144,12 +144,25 @@ export default function Badge() {
     // wait for the whole first screen: starting WebGL mid-build would cost the last line its frames
     const screen = ref.current?.closest<HTMLElement>("header, section") ?? ref.current?.closest<HTMLElement>("[data-build]");
     // a replay puts the blocks back to wireframes: the card goes with them and comes back once they are built
-    const check = () => setBuilt(!(screen?.matches(".bp-wait") || screen?.querySelector(".bp-wait")));
+    // and only once the last reveals have played (about 0.5 s): its WebGL start-up must not freeze them mid-wipe
+    let later = 0;
+    let was: boolean | null = null;
+    const check = () => {
+      const waiting = !!(screen?.matches(".bp-wait") || screen?.querySelector(".bp-wait"));
+      if (waiting === was) return;
+      was = waiting;
+      window.clearTimeout(later);
+      if (waiting) setBuilt(false);
+      else later = window.setTimeout(() => setBuilt(true), 650);
+    };
     check();
-    if (!screen) return;
+    if (!screen) return () => window.clearTimeout(later);
     const mo = new MutationObserver(check);
     mo.observe(screen, { attributes: true, attributeFilter: ["class"], subtree: true });
-    return () => mo.disconnect();
+    return () => {
+      mo.disconnect();
+      window.clearTimeout(later);
+    };
   }, []);
 
   useEffect(() => {

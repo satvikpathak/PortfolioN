@@ -657,6 +657,7 @@ function FlowingMenu({
     window.addEventListener('scroll', onScroll, { passive: true });
     const setup = () => {
       const was = !!io;
+      window.clearTimeout(settle);
       io?.disconnect();
       io = null;
       inMiddle.clear();
