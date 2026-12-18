@@ -115,7 +115,7 @@ void main(){
  gl_FragColor=vec4(texture2D(vel,v).xy-.5*vec2(r-l,t-b),0,1);}`;
 
 const FINAL = `precision highp float;varying vec2 v;
-uniform sampler2D sharp,soft,vel,dye;uniform vec2 tx,P,G;uniform float F,W,on,T,asp,spot;
+uniform sampler2D sharp,soft,vel,dye;uniform vec2 tx,P,G;uniform float F,W,on,T,asp,spot,GA;
 float h2(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 void main(){
@@ -142,9 +142,10 @@ void main(){
  // darkened halo
  sh=min(1.,sh+max(sh-texture2D(soft,v-bend).r,0.)*.35+.03*sh);
  float c=mix(.075,mix(sf,sh,m),F);
- // fine film grain, a new pattern every frame, strongest in the mid tones
+ // fine film grain, a new pattern every frame, strongest in the mid tones; softer when the render is scaled up, so
+ // it never turns blotchy
  float g=h2(gl_FragCoord.xy+G)-.5;
- c+=g*(.06+.1*c*(1.-c));
+ c+=g*(.06+.1*c*(1.-c))*GA;
  gl_FragColor=vec4(vec3(c),1);
 }`;
 
@@ -556,6 +557,7 @@ export function startLiquid(canvas: HTMLCanvasElement, onLost: () => void): Liqu
     gl.uniform2f(fin.u("P"), px < 0 ? -9 : px / window.innerWidth, 1 - py / window.innerHeight);
     gl.uniform1f(fin.u("spot"), spot);
     gl.uniform2f(fin.u("G"), Math.random() * 997, Math.random() * 991);
+    gl.uniform1f(fin.u("GA"), Math.min(1, (canvas.width / window.innerWidth) * 1.25));
     // the band fades up out of the dark over the first second and a half
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
     gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
