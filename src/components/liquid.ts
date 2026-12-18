@@ -229,19 +229,23 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
 
   // a few pre-made noise tiles, drawn at random offsets every other frame
   const tiles: HTMLCanvasElement[] = [];
-  for (let k = 0; k < 6; k++) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
-    const x = c.getContext("2d");
-    if (!x) break; // no 2D canvas: the ring still runs, just without grain
-    const im = x.createImageData(256, 256);
-    for (let i = 0; i < im.data.length; i += 4) {
-      const val = Math.random() * 255;
-      im.data[i] = im.data[i + 1] = im.data[i + 2] = val;
-      im.data[i + 3] = 255;
+  try {
+    for (let k = 0; k < 6; k++) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const x = c.getContext("2d");
+      if (!x) break; // no 2D canvas: the ring still runs, just without grain
+      const im = x.createImageData(256, 256);
+      for (let i = 0; i < im.data.length; i += 4) {
+        const val = Math.random() * 255;
+        im.data[i] = im.data[i + 1] = im.data[i + 2] = val;
+        im.data[i + 3] = 255;
+      }
+      x.putImageData(im, 0, 0);
+      tiles.push(c);
     }
-    x.putImageData(im, 0, 0);
-    tiles.push(c);
+  } catch {
+    tiles.length = 0; // out of memory for the tiles: run without grain
   }
 
   // pointer: smoothed tilt, a speed that stirs the ring, and the motion since the last frame for the fluid
