@@ -334,20 +334,32 @@ export default function Swarm() {
       raf = requestAnimationFrame(frame);
     }
 
-    // the pill steps aside while the page scrolls, so it never sits on a link mid-swipe
+    // the pill steps aside while the page scrolls (on phones it stays away until the end of the page)
     let pillTimer: ReturnType<typeof setTimeout> | undefined;
     const onScroll = () => {
       dirty = true;
       onInput();
       pillRef.current?.classList.add("away");
       clearTimeout(pillTimer);
-      pillTimer = setTimeout(() => pillRef.current?.classList.remove("away"), 700);
+      pillTimer = setTimeout(placePill, 700);
     };
+    // phones: the pill only shows at the end of the page, over the footer's empty bottom band, never over a link
+    function placePill() {
+      const pill = pillRef.current;
+      if (!pill) return;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+      pill.classList.toggle("away", phone && !end);
+    }
     const onResize = () => {
       size();
       dirty = true;
     };
-    const onVis = () => (document.hidden ? sleep() : wake());
+    const onVis = () => {
+      if (document.hidden) return sleep();
+      // coming back counts as activity, so the swarm draws again instead of staying blank
+      lastInput = performance.now();
+      wake();
+    };
     const onToggle = () => (active() ? wake() : sleep());
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
@@ -358,9 +370,12 @@ export default function Swarm() {
     window.addEventListener("swarm:toggle", onToggle);
     reduce.addEventListener("change", onToggle);
     // the swarm starts once the visitor is through the intro
+    let placeTimer: ReturnType<typeof setTimeout> | undefined;
     const start = () => {
       setUsable(true);
+      lastInput = performance.now();
       wake();
+      placeTimer = setTimeout(placePill, 0);
     };
     if (document.documentElement.classList.contains("ready")) start();
     else window.addEventListener("site:ready", start, { once: true });
@@ -375,6 +390,7 @@ export default function Swarm() {
       window.removeEventListener("pointerdown", onInput);
       window.removeEventListener("keydown", onInput);
       clearTimeout(pillTimer);
+      clearTimeout(placeTimer);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("swarm:toggle", onToggle);
       window.removeEventListener("site:ready", start);

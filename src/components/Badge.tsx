@@ -146,6 +146,11 @@ export default function Badge() {
           strapLength={0.55}
           breeze={0.35}
           onReady={() => setReady(true)}
+          onFail={() => {
+            // WebGL went away: back to the HTML card
+            setReady(false);
+            setLanyard(null);
+          }}
         />
       )}
     </div>
