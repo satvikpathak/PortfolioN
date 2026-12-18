@@ -1011,7 +1011,7 @@ const Lanyard = ({
     let slow = 0;
     // wall-clock seconds: the rest fallbacks must not stretch when frames are slow (dt is capped)
     let settleUntil = 0;
-    let swayWall = 0;
+    let swayWall = performance.now() / 1000 + 8;
     let parked = false;
     let clip = '';
     let layerClip = '';
@@ -1120,7 +1120,6 @@ const Lanyard = ({
     let placed = false;
     let hovering = false;
     let readySent = false;
-    let swayUntil = 8;
     let press: Press | null = null;
     let imageToken = 0;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -1129,7 +1128,9 @@ const Lanyard = ({
       const s = settingsRef.current!;
       const color = parseColor(s.cardColor, [1, 1, 1]);
       // a large source (a canvas drawn for this card) is used at its own size, so its text is never upscaled
-      const width = Math.min(maxFace, Math.max(FACE_WIDTH, images.front ? images.front.width : 0));
+      // within the GPU's texture limit on both sides
+      const fit = Math.floor(Math.min(maxFace, (maxFace * layout.width) / layout.height));
+      const width = Math.min(fit, Math.max(FACE_WIDTH, images.front ? images.front.width : 0));
       const height = Math.round((width * layout.height) / layout.width);
       const shared = !images.back || images.back === images.front;
       if (frontCanvas.width !== width || frontCanvas.height !== height) {
@@ -1432,7 +1433,7 @@ const Lanyard = ({
         twistDamping: 3,
         grip: 40,
         gripDamping: 6,
-        breeze: reducedMotion || time > swayUntil ? 0 : clamp(s.breeze, 0, 1)
+        breeze: reducedMotion || performance.now() / 1000 > swayWall ? 0 : clamp(s.breeze, 0, 1)
       };
     };
 
@@ -1467,10 +1468,7 @@ const Lanyard = ({
     };
 
     const start = (sway = true) => {
-      if (sway) {
-        swayUntil = time + 8;
-        swayWall = performance.now() / 1000 + 8;
-      }
+      if (sway) swayWall = performance.now() / 1000 + 8;
       if (raf || !(visible || sim.grab) || !alive || document.hidden) return;
       sim.calm = 0;
       last = performance.now();
@@ -1590,7 +1588,8 @@ const Lanyard = ({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
       renderer.setSize(view.width, view.height, false);
       apply();
-      render();
+      // never a draw while the tab is hidden: it is drawn when shown again
+      if (!document.hidden) render();
     };
 
     const resizeObserver = new ResizeObserver(resize);
