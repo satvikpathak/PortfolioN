@@ -108,7 +108,7 @@ async function drawFace(ring: "orange" | "silver") {
 
 /**
  * The badge, hanging in the hero. Everyone gets the card as plain HTML at first paint (no JavaScript, reduced motion,
- * Save-Data or a 3D failure keep it). three.js and the strap physics start loading once the page is idle during the
+ * Save-Data, crawlers or a 3D failure keep it). three.js and the strap physics start loading once the page is idle during the
  * intro, and the card you can grab, swing and flip takes the card's place only after its first frame has drawn. The 3D
  * card is drawn in a layer over the whole viewport, hanging from the top of this box, so it can be dragged anywhere
  * without being clipped; the HTML card stays in place (hidden) as its measure. Phones get a smaller card that hangs
@@ -144,6 +144,8 @@ export default function Badge() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;
+    // crawlers and link previews (the intro skipped for them) keep the HTML card: no three.js for a bot
+    if (document.documentElement.getAttribute("data-intro") === "skip") return;
     let alive = true;
     const load = () => {
       setPhone(window.matchMedia("(max-width: 760px)").matches);
