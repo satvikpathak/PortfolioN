@@ -13,11 +13,11 @@ const RING = `precision highp float;varying vec2 v;
 uniform vec2 R;uniform float T,V;uniform vec2 M;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float map(vec3 p){
- p.yz*=rot(1.05+M.y*.05);
- p.xz*=rot(T*.025+M.x*.06);
+ p.yz*=rot(1.05+M.y*.16);
+ p.xz*=rot(T*.025+M.x*.2);
  p.xy*=rot(.5);
  float a=atan(p.z,p.x);
- p.y-=.42*sin(a+T*.08)+.12*sin(a*3.-T*.12)*(1.+V*.15);
+ p.y-=.42*sin(a+T*.08)+.12*sin(a*3.-T*.12)*(1.+V*.6);
  float rad=1.05+.10*sin(a*2.+T*.06);
  float th=.36+.11*sin(a+1.7)+.04*sin(a*4.+T*.15);
  vec2 q=vec2(length(p.xz)-rad,p.y);
@@ -85,12 +85,13 @@ void main(){
  vec2 u=texture2D(vel,v).xy*tx;
  float c=texture2D(ring,v-u*W*on).r;
  float d=on*texture2D(dye,v).x;
- // break the ink into uneven drops that churn as they fade
- vec2 q=v*vec2(14.,9.)+u*40.;
- float k=n2(q+T*.7)*.65+n2(q*2.3-T*.9)*.35;
- d*=.35+1.3*k;
- // the ink inverts what it covers: dark drops on the silver, bright drops in the dark
- c=mix(c,.96-c*.9,smoothstep(.22,.45,d));
+ // break the ink into uneven drops that churn as they fade: three octaves, so thin ink tears into holes and specks
+ vec2 q=v*vec2(11.,7.)+u*10.;
+ float k=n2(q+T*.6)*.62+n2(q*2.1-T*.8)*.38;
+ k=smoothstep(.25,.75,k);
+ d*=.2+1.6*k;
+ // the ink inverts what it covers, with a short, crisp edge: dark drops on the silver, bright drops in the dark
+ c=mix(c,.96-c*.9,smoothstep(.24,.36,d));
  float bg=.085;
  gl_FragColor=vec4(vec3(mix(bg,c,F)),1);
 }`;
@@ -293,21 +294,38 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       const H = window.innerHeight;
       const pt: [number, number] = [(px + 0.04 * W) / (1.08 * W), 1 - (py + 0.04 * H) / (1.08 * H)];
       const cap = (n: number) => Math.max(-60, Math.min(60, n));
-      const fx = cap((dx / W) * w * 3);
-      const fy = cap((-dy / H) * h * 3);
+      const fx = cap((dx / W) * w * 6);
+      const fy = cap((-dy / H) * h * 6);
       const amt = Math.min(1, Math.hypot(dx, dy) / 60);
       for (const [pair, val] of [
         [F.vel, [fx, fy, 0]],
-        [F.dye, [amt * 1.1, 0, 0]],
+        [F.dye, [amt * 1.3, 0, 0]],
       ] as [[Target, Target], number[]][]) {
         draw(splat!, pair[1], w, h);
         gl.uniform1i(splat!.u("src"), bind(0, pair[0]));
         gl.uniform2f(splat!.u("pt"), pt[0], pt[1]);
         gl.uniform3f(splat!.u("val"), val[0], val[1], val[2]);
-        gl.uniform1f(splat!.u("rad"), 0.0045);
+        gl.uniform1f(splat!.u("rad"), 0.006);
         gl.uniform1f(splat!.u("asp"), w / h);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         pair.reverse();
+      }
+      // a fast stroke throws a few small droplets to the sides
+      if (amt > 0.35) {
+        const n = Math.hypot(dx, dy) || 1;
+        for (let i = 0; i < 3; i++) {
+          const side = (Math.random() - 0.5) * 0.06;
+          const back = Math.random() * 0.03;
+          const q: [number, number] = [pt[0] + (-dy / n) * side - (dx / n) * back * 0.6, pt[1] - (dx / n) * side * (w / h) + (dy / n) * back * 0.6];
+          draw(splat!, F.dye[1], w, h);
+          gl.uniform1i(splat!.u("src"), bind(0, F.dye[0]));
+          gl.uniform2f(splat!.u("pt"), q[0], q[1]);
+          gl.uniform3f(splat!.u("val"), amt * (0.6 + Math.random() * 0.8), 0, 0);
+          gl.uniform1f(splat!.u("rad"), 0.0006 + Math.random() * 0.0012);
+          gl.uniform1f(splat!.u("asp"), w / h);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          F.dye.reverse();
+        }
       }
       dx = 0;
       dy = 0;
@@ -346,7 +364,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.uniform1i(advect!.u("src"), bind(1, F.dye[0]));
     gl.uniform2f(advect!.u("tx"), tx[0], tx[1]);
     gl.uniform1f(advect!.u("dt"), dt);
-    gl.uniform1f(advect!.u("keep"), 0.972);
+    gl.uniform1f(advect!.u("keep"), 0.958);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     F.dye.reverse();
   };
@@ -376,7 +394,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // the ring alone goes out of focus (two separable passes); the ink drawn later stays sharper
     if (tmpT) {
-      const spread = Math.max(1, canvas.height / 170);
+      const spread = Math.max(1, canvas.height / 115);
       draw(blur, tmpT, tmpT.w, tmpT.h);
       gl.uniform1i(blur.u("src"), bind(0, ringT));
       gl.uniform2f(blur.u("dir"), spread / ringT.w, 0);
@@ -398,7 +416,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       gl.uniform1i(fin.u("dye"), 0);
     }
     gl.uniform1f(fin.u("on"), fluid ? 1 : 0);
-    gl.uniform1f(fin.u("W"), 0.004);
+    gl.uniform1f(fin.u("W"), 0.018);
     gl.uniform1f(fin.u("T"), t);
     // the ring fades up out of the dark over the first second and a half
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
