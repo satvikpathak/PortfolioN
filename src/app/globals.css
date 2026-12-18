@@ -238,6 +238,7 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 .swarm-dot { width: 7px; height: 7px; border-radius: 50%; background: #2f6bff; }
 .swarm-pill[aria-pressed="false"] .swarm-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--ink); }
 html[data-intro="show"] .swarm-pill { display: none; }
+@media (prefers-reduced-motion: reduce) { .swarm-pill { display: none; } }
 
 /* ---------- intro loading readout ---------- */
 .intro-load {

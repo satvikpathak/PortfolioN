@@ -49,8 +49,8 @@ export default function Swarm() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    // reduced motion keeps it asleep (and follows the setting if it changes while the page is open)
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduce.matches) return;
     const g2 = canvas.getContext("2d");
     if (!g2) return;
     const ctx: CanvasRenderingContext2D = g2;
@@ -152,6 +152,7 @@ export default function Swarm() {
     ro.observe(document.getElementById("main") ?? document.body);
 
     let raf = 0;
+    let tick = 0;
     let last = 0;
     let running = false;
     const html = document.documentElement;
@@ -181,7 +182,8 @@ export default function Swarm() {
       }
       const dt = Math.min(2, (now - last) / 16.67);
       last = now;
-      if (dirty) refresh();
+      // also re-read now and then: a block can move without anything resizing
+      if (dirty || ++tick % 30 === 0) refresh();
 
       // flocking forces from neighbours (n is at most 120, so a plain double loop is cheap)
       for (let i = 0; i < agents.length; i++) {
