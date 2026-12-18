@@ -2,48 +2,83 @@ import IntroGate from "@/components/IntroGate";
 import Cursor from "@/components/Cursor";
 import PixelImage from "@/components/PixelImage";
 import WorkList from "@/components/WorkList";
-import { about, certificates, experience, headline, person, projects, socials, stack } from "@/data/site";
+import Badge from "@/components/Badge";
+import DecryptedText from "@/components/rb/DecryptedText";
+import Magnet from "@/components/rb/Magnet";
+import Noise from "@/components/rb/Noise";
+import { LazyReveal, LazySplit } from "@/components/Lazy";
+import TextPressure from "@/components/rb/TextPressure";
+import { about, certificates, contactLine, experience, headline, headlinePhone, heroMeta, person, projects, socials, stack } from "@/data/site";
+
+/** Section opener: the title rising in letter by letter, and a note on the right. */
+function SectionHead({ title, note }: { title: string; note?: string }) {
+  return (
+    <div className="sec">
+      <LazySplit
+        tag="h2"
+        text={title}
+        className="sec-h cap"
+        textAlign="left"
+        splitType="chars"
+        delay={22}
+        duration={0.9}
+        ease="expo.out"
+        from={{ yPercent: 110 }}
+        to={{ yPercent: 0 }}
+        rootMargin="-60px"
+      />
+      {note ? (
+        <DecryptedText text={note} parentClassName="sec-note" animateOn="view" sequential speed={36} />
+      ) : (
+        <span />
+      )}
+    </div>
+  );
+}
+
+const navLinks = [
+  { href: "#work", n: "01", label: "Work" },
+  { href: "#experience", n: "02", label: "Experience" },
+  { href: "#contact", n: "03", label: "Contact" },
+];
 
 export default function HomePage() {
   return (
     <>
       <IntroGate />
       <Cursor />
+      <Noise fixed opacity={0.025} size={1} fps={0} dust={0} scratches={0} flicker={0} scanlines={0} zIndex={70} />
       <div id="main">
         <nav className="nav" aria-label="Sections">
           <a href="#top" className="me">
             SP<span className="me-full"> / {person.name}</span>
           </a>
           <ul className="nav-l">
-            <li>
-              <a href="#work">
-                <i>01</i>Work
-              </a>
-            </li>
-            <li>
-              <a href="#experience">
-                <i>02</i>Experience
-              </a>
-            </li>
-            <li>
-              <a href="#contact">
-                <i>03</i>Contact
-              </a>
-            </li>
+            {navLinks.map((l) => (
+              <li key={l.href}>
+                <a href={l.href}>
+                  <i aria-hidden="true">{l.n}</i>
+                  <DecryptedText text={l.label} animateOn="hover" sequential speed={28} />
+                </a>
+              </li>
+            ))}
           </ul>
-          <a href={`mailto:${person.email}`} className="nav-r">
-            Email me
-          </a>
+          <Magnet padding={40} magnetStrength={3} wrapperClassName="nav-r">
+            <a href={`mailto:${person.email}`} className="pill">
+              Email me
+            </a>
+          </Magnet>
         </nav>
 
         <header className="hero" id="top">
-          <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
-            {headline.map((line) => (
-              <span className="ln" key={line} aria-hidden="true">
-                <span>{line}</span>
-              </span>
+          <dl className="hero-meta">
+            {heroMeta.map((m) => (
+              <div key={m.k}>
+                <dt>{m.k}</dt>
+                <dd>{m.v}</dd>
+              </div>
             ))}
-          </h1>
+          </dl>
           <figure className="side">
             <PixelImage src="/projects/crimefloor-hero.jpg" alt="Crimefloor evidence floor: case files pinned inside crime-scene tape" />
             <figcaption>
@@ -51,80 +86,86 @@ export default function HomePage() {
               <span>Crimefloor</span>
             </figcaption>
           </figure>
+          <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
+            {headline.map((line) => (
+              <span className="ln ln-d" key={line} aria-hidden="true">
+                <span>{line}</span>
+              </span>
+            ))}
+            {headlinePhone.map((line) => (
+              <span className="ln ln-m" key={line} aria-hidden="true">
+                <span>{line}</span>
+              </span>
+            ))}
+          </h1>
         </header>
 
-        <section className="about" aria-labelledby="about-h">
-          <h2 id="about-h" className="label">
-            About
-          </h2>
-          <p className="cap">{about}</p>
+        <section className="about" aria-label="About">
+          <p className="label">About</p>
+          <LazyReveal as="p" containerClassName="about-text" baseOpacity={0.12} enableBlur={false} baseRotation={0}>
+            {about}
+          </LazyReveal>
           <p className="stack">
             Day to day: {stack.slice(0, -1).join(", ")} and {stack[stack.length - 1]}.
           </p>
         </section>
 
-        <section id="work" aria-labelledby="work-h">
-          <div className="sec">
-            <h2 id="work-h">Selected work</h2>
-            <span>{projects.length} projects</span>
-          </div>
+        <section id="work" aria-label="Selected work">
+          <SectionHead title="Selected work" note={`${projects.length} projects, newest first`} />
           <WorkList />
         </section>
 
-        <section id="experience" aria-labelledby="exp-h">
-          <div className="sec">
-            <h2 id="exp-h">Experience</h2>
-            <span />
-          </div>
+        <section id="experience" aria-label="Experience">
+          <SectionHead title="Experience" note="Work, wins and study" />
           <ol className="list">
             {experience.map((x) => (
               <li key={x.title} className="row plain">
-                <div className="row-main">
-                  <h3 className="cap">{x.title}</h3>
-                </div>
-                <div className="row-side">
-                  <span className="row-kind">
-                    <span className="k1">{x.role}</span>
-                  </span>
-                  <span className="row-year">{x.period}</span>
-                </div>
+                <h3 className="cap">{x.title}</h3>
+                <span className="row-kind">{x.role}</span>
+                <span className="row-year">{x.period}</span>
               </li>
             ))}
           </ol>
         </section>
 
-        <section aria-labelledby="cert-h">
-          <div className="sec">
-            <h2 id="cert-h">Certificates</h2>
-            <span />
-          </div>
+        <section aria-label="Certificates">
+          <SectionHead title="Certificates" />
           <ol className="list">
             {certificates.map((c) => (
-              <li key={c.title} className="row" data-hot>
-                <div className="row-main">
-                  <h3 className="cap">
-                    <a href={c.href} target="_blank" rel="noopener noreferrer" className="row-link">
-                      {c.title}
-                    </a>
-                  </h3>
-                </div>
-                <div className="row-side">
-                  <span className="row-kind">
-                    <span className="k1">{c.issuer}</span>
-                    <span className="k2">View PDF</span>
-                  </span>
-                  <span className="row-year">{c.year}</span>
-                </div>
+              <li key={c.title} className="row plain" data-hot>
+                <h3 className="cap">
+                  <a href={c.href} target="_blank" rel="noopener noreferrer" className="row-link">
+                    {c.title}
+                  </a>
+                </h3>
+                <span className="row-kind">{c.issuer}</span>
+                <span className="row-year">{c.year}</span>
               </li>
             ))}
           </ol>
         </section>
 
         <footer id="contact" className="foot">
-          <h2 className="cap">Write to me.</h2>
-          <a className="mail" href={`mailto:${person.email}`}>
-            {person.email}
-          </a>
+          <div className="foot-main">
+            <p className="label">Contact</p>
+            <div className="press">
+              <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="#0b0b0b" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
+            </div>
+            <p className="foot-line">{contactLine}</p>
+            <div className="foot-acts">
+              <Magnet padding={60} magnetStrength={4}>
+                <a className="pill pill-big" href={`mailto:${person.email}`}>
+                  {person.email}
+                </a>
+              </Magnet>
+              <Magnet padding={50} magnetStrength={4}>
+                <a className="pill" href={person.resume} target="_blank" rel="noopener noreferrer">
+                  Resume
+                </a>
+              </Magnet>
+            </div>
+          </div>
+          <Badge />
           <div className="foot-row">
             <span>{person.name}</span>
             <span className="links">
@@ -133,9 +174,6 @@ export default function HomePage() {
                   {s.label}
                 </a>
               ))}
-              <a href={person.resume} target="_blank" rel="noopener noreferrer">
-                Resume
-              </a>
             </span>
           </div>
         </footer>

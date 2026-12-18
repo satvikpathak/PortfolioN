@@ -11,6 +11,54 @@ export function markReady() {
 }
 
 /**
+ * Real loading progress for the page behind the intro: its eager images and the web fonts. Purely a readout: Enter
+ * works at any moment and nothing waits for it. It only appears if something is still loading a quarter second in,
+ * so a cached visit never sees it.
+ */
+function trackLoading(el: HTMLElement | null) {
+  if (!el) return () => {};
+  const imgs = Array.from(document.images).filter((i) => i.loading !== "lazy" && !i.closest("#intro"));
+  const tasks: Promise<unknown>[] = [];
+  const pendingImgs = imgs.filter((i) => !i.complete);
+  pendingImgs.forEach((i) =>
+    tasks.push(
+      new Promise((res) => {
+        i.addEventListener("load", res, { once: true });
+        i.addEventListener("error", res, { once: true });
+      }),
+    ),
+  );
+  if (document.fonts && document.fonts.status !== "loaded") tasks.push(document.fonts.ready);
+  if (!tasks.length) return () => {};
+  let alive = true;
+  let done = 0;
+  const show = () => {
+    if (!alive) return;
+    const pct = Math.round((done / tasks.length) * 100);
+    el.textContent = `Loading ${pct}%`;
+    el.classList.toggle("done", pct >= 100);
+  };
+  const appear = window.setTimeout(() => {
+    if (done < tasks.length) {
+      el.classList.add("on");
+      show();
+    }
+  }, 250);
+  tasks.forEach((t) =>
+    t
+      .catch(() => {})
+      .then(() => {
+        done += 1;
+        show();
+      }),
+  );
+  return () => {
+    alive = false;
+    window.clearTimeout(appear);
+  };
+}
+
+/**
  * Charcoal intro with the liquid-silver ring, shown on every visit. The layout's head script turns it on before paint;
  * crawlers and no-JS readers never see it, and the whole page sits in the HTML underneath.
  */
@@ -22,6 +70,7 @@ export default function IntroGate() {
   const timer = useRef(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const loadRef = useRef<HTMLParagraphElement>(null);
   const showStill = () => rootRef.current?.classList.add("still");
 
   const enter = useCallback((x?: number, y?: number) => {
@@ -103,11 +152,13 @@ export default function IntroGate() {
       }
     };
     window.addEventListener("keydown", onKey);
+    const stopLoad = trackLoading(loadRef.current);
     // the gate works from here on, so the head script's 6 s safety removal can stand down
     html.classList.add("js-on");
     return () => {
       window.clearTimeout(timer.current);
       window.removeEventListener("keydown", onKey);
+      stopLoad();
       // unmounted mid-wipe: never leave the page hidden behind a gate that is gone
       if (leaving.current && html.getAttribute("data-intro") === "show") {
         html.setAttribute("data-intro", "done");
@@ -151,6 +202,7 @@ export default function IntroGate() {
         Enter
         <small>or press Enter</small>
       </button>
+      <p ref={loadRef} className="intro-load" aria-hidden="true" />
       <div className="intro-fade" aria-hidden="true" />
       <div className="intro-wipe" aria-hidden="true" />
     </div>

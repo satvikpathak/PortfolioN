@@ -8,7 +8,26 @@ export const person = {
 };
 
 /** Hero headline, one entry per line (each line reveals on its own). */
-export const headline = ["Products people", "play, built end", "to end by Satvik", "Pathak, SDE/FDE."];
+export const headline = ["Products people play,", "built end to end by", "Satvik Pathak, SDE/FDE."];
+
+/** The same headline broken for narrow phones. */
+export const headlinePhone = ["Products", "people play,", "built end to", "end by Satvik", "Pathak, SDE/FDE."];
+
+/** Three short facts above the headline. */
+export const heroMeta = [
+  { k: "Now", v: "SDE/FDE at a stealth startup, since Sep 2026" },
+  { k: "Flagship", v: "Crimefloor, a live detective game" },
+  { k: "Focus", v: "Agents, games and the products around them" },
+];
+
+/** Under the contact heading. */
+export const contactLine = "New product, an agent that has to work in production, or a game idea: send it over.";
+
+/**
+ * The lanyard badge. `image` is any square picture (swap it for a photo later); the card face is drawn from it.
+ * `ring`: "orange" keeps the picture's colours, "silver" desaturates it to match the page.
+ */
+export const badge: { image: string; ring: "orange" | "silver" } = { image: "/icon.jpg", ring: "silver" };
 
 /** The thin row of words across the middle of the intro. */
 export const introWords = ["Satvik Pathak", "Engineer", "Agents", "Games", "Products", "2026"];

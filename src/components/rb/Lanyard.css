@@ -1,0 +1,13 @@
+/* Lanyard from React Bits by David Haz, MIT + Commons Clause: see THIRD_PARTY_NOTICES.md. */
+.lanyard {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.lanyard-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
