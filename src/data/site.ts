@@ -64,7 +64,7 @@ export interface Project {
   video?: string;
   /** Full walkthrough with controls, opened in a dialog. */
   walkthrough?: string;
-  /** The live site can be shown in a frame (false: it sends X-Frame-Options DENY, so the preview plays the walkthrough). */
+  /** The live site can be shown in a frame (false: it refuses to be framed here, so the preview plays the walkthrough). */
   frame?: boolean;
   /** The live site starts at a sign-in, which works best in its own tab. */
   signIn?: boolean;
@@ -100,7 +100,8 @@ export const projects: Project[] = [
     thumb: "/projects/thumbs/northstar.webp",
     video: "/projects/northstar.mp4",
     walkthrough: "/projects/northstar-walkthrough.mp4",
-    frame: false,
+    // Northstar allows this site as a frame ancestor, so its live window shows the real site and its read-only demo
+    frame: true,
     year: "2026",
   },
   {
