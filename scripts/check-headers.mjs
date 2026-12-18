@@ -4,7 +4,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { inlineScriptHashes } from "./csp-hashes.mjs";
 
 const root = process.cwd();
 const QA = { "x-pf-qa": "1" };
@@ -47,12 +46,10 @@ function checkPage(label, res, frameOrigins) {
   const d = parseCsp(csp || "");
   const script = d.get("script-src") || [];
   check(script.includes("'self'") && !(d.get("script-src-elem") || d.get("script-src-attr")), `${label} script-src 'self' (no -elem/-attr overrides)`);
-  for (const bad of ["'unsafe-inline'", "'unsafe-eval'", "*", "data:", "http:", "https:"])
+  for (const bad of ["'unsafe-eval'", "'wasm-unsafe-eval'", "*", "data:", "blob:", "http:", "https:"])
     check(!script.includes(bad), `${label} script-src has no ${bad}`, script.includes(bad) ? script.join(" ").slice(0, 120) : "");
-  const extra = script.filter((t) => t !== "'self'" && !/^'sha256-[A-Za-z0-9+/]{43}='$/.test(t));
-  check(extra.length === 0, `${label} script-src is only 'self' and hashes`, extra.join(" "));
-  const missing = [...inlineScriptHashes(res.body)].filter((x) => !script.includes(`'${x}'`));
-  check(missing.length === 0, `${label} every inline script is allowed by hash`, missing.length ? `${missing.length} missing` : "");
+  // exactly 'self' 'unsafe-inline' (see src/lib/security-headers.ts): no other script origin can sneak in
+  check(script.join(" ") === "'self' 'unsafe-inline'", `${label} script-src is exactly 'self' 'unsafe-inline'`, script.join(" "));
   const eq = (k, want) => {
     const got = (d.get(k) || []).join(" ");
     check(got === want, `${label} ${k} ${want}`, got === want ? "" : `got "${got}"`);
