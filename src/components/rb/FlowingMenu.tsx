@@ -602,7 +602,11 @@ function FlowingMenu({
   const releaseRef = useRef(release);
   releaseRef.current = release;
 
-  // touch screens: the row in the middle of the screen is the live one
+  // touch screens: the row in the middle of the screen is the live one. Keyed by the rendered rows, so replaced
+  // row heads are observed again
+  const rowsKey = items.map((item, index) => `${item.text}-${index}`).join('\n');
+  // after a tap opened a row away from the middle, the middle row takes over again a moment later
+  const settleRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!centreLive) return undefined;
     const list = listRef.current;
@@ -637,7 +641,13 @@ function FlowingMenu({
     // the nearer head changes as the page scrolls, between observer callbacks (two heads in the middle, or a row
     // opened by a tap away from the middle)
     let raf = 0;
+    let settle = 0;
+    settleRef.current = () => {
+      window.clearTimeout(settle);
+      if (io) settle = window.setTimeout(pick, 1500);
+    };
     const onScroll = () => {
+      window.clearTimeout(settle);
       if (!io || raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
@@ -669,10 +679,12 @@ function FlowingMenu({
     return () => {
       io?.disconnect();
       cancelAnimationFrame(raf);
+      window.clearTimeout(settle);
+      settleRef.current = () => {};
       window.removeEventListener('scroll', onScroll);
       touch.removeEventListener('change', setup);
     };
-  }, [centreLive]);
+  }, [centreLive, rowsKey]);
 
   useIsoLayoutEffect(() => {
     if (!intro || prefersReduced()) return undefined;
@@ -839,9 +851,12 @@ function FlowingMenu({
       release('bottom');
     },
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
-      if (centreTouch() && band.current.index !== index) {
-        stopIntro();
-        goTo(index, 'top');
+      if (centreTouch()) {
+        if (band.current.index !== index) {
+          stopIntro();
+          goTo(index, 'top');
+        }
+        settleRef.current();
       }
       settingsRef.current.onItemClick?.(item, index, event);
     }
