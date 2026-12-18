@@ -66,6 +66,8 @@ export interface Project {
   walkthrough?: string;
   /** The live site can be shown in a frame (false: it sends X-Frame-Options DENY, so the preview plays the walkthrough). */
   frame?: boolean;
+  /** The live site starts at a sign-in, which works best in its own tab. */
+  signIn?: boolean;
   flagship?: boolean;
   year: string;
 }
@@ -147,6 +149,7 @@ export const projects: Project[] = [
     image: "/projects/dashboard.png",
     thumb: "/projects/thumbs/dashboard.webp",
     frame: true,
+    signIn: true,
     year: "2025",
   },
   {
@@ -169,6 +172,7 @@ export const projects: Project[] = [
     image: "/projects/email.png",
     thumb: "/projects/thumbs/email.webp",
     frame: true,
+    signIn: true,
     year: "2025",
   },
 ];

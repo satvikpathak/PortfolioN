@@ -168,6 +168,14 @@ export default function LiveWindow({
           Close
         </button>
       </div>
+      {p.signIn && !failed && (
+        <p className="live-signin">
+          Sign-in works best in a new tab.
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Open live <span aria-hidden="true">↗</span>
+          </a>
+        </p>
+      )}
       <div ref={viewRef} className="live-view">
         {failed ? (
           clip ? (
@@ -176,10 +184,10 @@ export default function LiveWindow({
               src={clip}
               poster={p.thumb}
               controls
-              autoPlay={!still}
+              autoPlay={!still && !phone}
               muted
               playsInline
-              preload="metadata"
+              preload={phone ? "none" : "metadata"}
               aria-label={`${p.title} walkthrough video`}
             />
           ) : (
@@ -198,7 +206,7 @@ export default function LiveWindow({
               src={url}
               title={`${p.title}, live site`}
               loading="lazy"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
               referrerPolicy="strict-origin-when-cross-origin"
               onLoad={() => setLoaded(true)}
               style={
