@@ -9,6 +9,8 @@ const root = process.cwd();
 const QA = { "x-pf-qa": "1" };
 const failures = [];
 const passes = [];
+const warnings = [];
+const warn = (ok, what, detail = "") => (ok ? passes : warnings).push(detail ? `${what}: ${detail}` : what);
 const check = (ok, what, detail = "") => (ok ? passes : failures).push(detail ? `${what}: ${detail}` : what);
 
 /**
@@ -107,15 +109,16 @@ async function run(base) {
     check(r.status === 200 && age >= 86400, `${media} cached for at least a day`, `${r.status} ${cc}`);
     fileHeaders(media, r);
   }
-  // a real image (a video URL gives 400 whatever the setting). On Vercel the platform optimizer ignores
-  // images.unoptimized, so vercel.json answers 404 for /_next/image; next start answers 400 on its own.
+  // a real image (a video URL gives 400 whatever the setting). next start answers 400 on its own, a hard check.
+  // On Vercel the platform's image optimizer answers /_next/image before vercel.json and ignores images.unoptimized:
+  // that is a Vercel project setting, not something this repo controls, so on a deployed site these only WARN.
   const remote = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base);
   const imagePaths = ["/icon.jpg", "/projects/thumbs/crimefloor.webp"].map((src) => `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
   for (const p of [...imagePaths, "/_next/image/x"]) {
     const img = await get(base, p);
     const transformed = img.status === 200 && /^image\//.test(img.headers.get("content-type") || "");
-    check(!transformed, `${p} does not transform`, `${img.status} ${img.headers.get("content-type")}`);
-    if (remote) check(img.status === 404, `${p} answers 404 on the deployed site`, String(img.status));
+    (remote ? warn : check)(!transformed, `${p} does not transform`, `${img.status} ${img.headers.get("content-type")}`);
+    if (remote) warn(img.status === 404, `${p} answers 404 on the deployed site (Vercel image optimizer setting)`, String(img.status));
   }
   for (const p of ["/robots.txt", "/sitemap.xml"]) {
     const r = await get(base, p);
@@ -155,6 +158,7 @@ try {
   server?.child.kill();
 }
 for (const p of passes) console.log(`  ok   ${p}`);
+for (const w of warnings) console.log(`  WARN ${w}`);
 for (const f of failures) console.log(`  FAIL ${f}`);
-console.log(`${passes.length} passed, ${failures.length} failed`);
+console.log(`${passes.length} passed, ${warnings.length} warnings, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

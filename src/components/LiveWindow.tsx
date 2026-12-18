@@ -7,7 +7,12 @@ import type { Project } from "@/data/site";
 /** The site is laid out at this width and scaled down to fit the window, so it looks like a desktop browser. */
 const VIEW_W = 1280;
 /** No load event by then: treat the site as unavailable in a frame and show the recording instead. */
-const FRAME_TIMEOUT = 9000;
+const FRAME_TIMEOUT = 8000;
+/**
+ * A frame the site refuses still fires load (the browser's error page), and from here that page cannot be told apart
+ * from the real one. So after this long a slim bar offers the way out: open it live, or watch the recording.
+ */
+const HELP_AFTER = 3000;
 
 const PHONE = "(max-width: 760px)";
 
@@ -32,7 +37,9 @@ export default function LiveWindow({
   const [still] = useState(
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const [failed, setFailed] = useState(!p.frame);
+  // frameable only where the site allows it: some allow just this site's production address (not previews)
+  const [failed, setFailed] = useState(() => !p.frame || (!!p.frameFrom && window.location.origin !== p.frameFrom));
+  const [help, setHelp] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [round, setRound] = useState(0);
   const [scale, setScale] = useState(1);
@@ -58,6 +65,13 @@ export default function LiveWindow({
     const t = setTimeout(() => setFailed(true), FRAME_TIMEOUT);
     return () => clearTimeout(t);
   }, [failed, loaded, round]);
+
+  // not loading, or showing the browser's refusal page: offer the way out (it stays once shown)
+  useEffect(() => {
+    if (failed || help) return;
+    const t = setTimeout(() => setHelp(true), HELP_AFTER);
+    return () => clearTimeout(t);
+  }, [failed, help, round]);
 
   // Esc closes; focus starts on the window and the page behind does not scroll on phones
   useEffect(() => {
@@ -199,6 +213,18 @@ export default function LiveWindow({
             {!loaded && (
               <p className="live-wait" aria-live="polite">
                 Loading {host}…
+              </p>
+            )}
+            {help && (
+              <p className="live-help">
+                Not loading?{" "}
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  Open live <span aria-hidden="true">↗</span>
+                </a>
+                <span aria-hidden="true"> · </span>
+                <button type="button" onClick={() => setFailed(true)}>
+                  {clip ? "Watch walkthrough" : "Show screenshot"}
+                </button>
               </p>
             )}
             <iframe

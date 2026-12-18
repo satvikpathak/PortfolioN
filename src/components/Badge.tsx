@@ -95,6 +95,21 @@ export default function Badge() {
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [phone, setPhone] = useState(false);
+  // the 3D card starts only once the intro has gone: its loop must not take frames from the intro
+  const [after, setAfter] = useState(false);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const check = () => {
+      if (html.getAttribute("data-intro") === "show") return false;
+      setAfter(true);
+      return true;
+    };
+    if (check()) return;
+    const mo = new MutationObserver(() => check() && mo.disconnect());
+    mo.observe(html, { attributes: true, attributeFilter: ["data-intro"] });
+    return () => mo.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -135,7 +150,7 @@ export default function Badge() {
           <span>Products people play</span>
         </small>
       </div>
-      {face && Lanyard && (
+      {face && Lanyard && after && (
         <Lanyard
           frontImage={face}
           backImage={face}
