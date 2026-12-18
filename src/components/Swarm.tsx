@@ -38,14 +38,15 @@ const FAILSAFE = 1400;
  */
 const WIRE_TEXT = "rgb(17 17 17 / 0.13)";
 const WIRE_MEDIA = "rgb(17 17 17 / 0.08)";
-function wire(el: HTMLElement) {
+function measureWire(el: HTMLElement): string {
   const o = el.getBoundingClientRect();
-  if (o.width < 4 || o.height < 4) return;
+  if (o.width < 4 || o.height < 4) return "none";
   const layers: string[] = [];
   const add = (r: DOMRect | { left: number; top: number; width: number; height: number }, color: string) => {
     if (r.width < 2 || r.height < 2 || layers.length > 80) return;
     const x = Math.max(0, r.left - o.left);
     const y = Math.max(0, r.top - o.top);
+    if (x >= o.width - 1 || y >= o.height - 1) return;
     layers.push(`linear-gradient(${color}, ${color}) ${x.toFixed(1)}px ${y.toFixed(1)}px / ${Math.min(r.width, o.width - x).toFixed(1)}px ${r.height.toFixed(1)}px no-repeat`);
   };
   const media = [...el.querySelectorAll<HTMLElement>("img, video, canvas, picture, iframe, .badge-card")].filter(
@@ -57,7 +58,9 @@ function wire(el: HTMLElement) {
   const lines: { left: number; right: number; top: number; height: number }[] = [];
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
-  for (let n = walk.nextNode(); n && lines.length < 60; n = walk.nextNode()) {
+  let nodes = 0;
+  for (let n = walk.nextNode(); n && lines.length < 60 && nodes < 400; n = walk.nextNode()) {
+    nodes++;
     if (!n.textContent?.trim()) continue;
     const host = n.parentElement;
     if (!host || host.closest(".sr-only, [aria-hidden='true'] .sr-only") || media.some((m) => m.contains(host))) continue;
@@ -76,7 +79,12 @@ function wire(el: HTMLElement) {
     const h = Math.max(6, l.height * 0.56);
     add({ left: l.left, top: l.top + (l.height - h) / 2, width: l.right - l.left, height: h }, WIRE_TEXT);
   });
-  el.style.setProperty("--bp-wire", layers.join(", ") || "none");
+  return layers.join(", ") || "none";
+}
+/** Measure every block first, then write, so the browser lays out once. */
+function wire(...els: HTMLElement[]) {
+  const all = els.map(measureWire);
+  els.forEach((el, i) => el.style.setProperty("--bp-wire", all[i]));
 }
 const unwire = (el: HTMLElement) => el.style.removeProperty("--bp-wire");
 
@@ -204,7 +212,6 @@ export default function Swarm() {
       const els = s.matches("[data-build]") ? [s] : [...s.querySelectorAll<HTMLElement>("[data-build]")];
       els.forEach((el, i) => {
         el.classList.add("bp-wait");
-        wire(el);
         jobs.push({
           el,
           name: el.dataset.build || "Block",
@@ -219,6 +226,7 @@ export default function Swarm() {
         });
       });
     });
+    wire(...jobs.map((j) => j.el));
     let built = 0;
     const publish = () => setCount({ agents: N, built, total: jobs.length });
     publish();
@@ -649,7 +657,9 @@ export default function Swarm() {
     };
 
     let rewire = 0;
-    const rewireAll = () => jobs.forEach((j) => !j.revealed && wire(j.el));
+    const rewireAll = () => wire(...jobs.filter((j) => !j.revealed).map((j) => j.el));
+    // web fonts can change line wrapping after the first measure
+    document.fonts?.ready.then(() => !halted && rewireAll()).catch(() => {});
     const onResize = () => {
       size();
       wake();
@@ -693,6 +703,7 @@ export default function Swarm() {
     html.classList.add("bp");
 
     return () => {
+      halted = true;
       cancelAnimationFrame(raf);
       io.disconnect();
       window.removeEventListener("resize", onResize);
