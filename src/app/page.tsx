@@ -1,6 +1,5 @@
 import IntroGate from "@/components/IntroGate";
 import Cursor from "@/components/Cursor";
-import PixelImage from "@/components/PixelImage";
 import WorkList from "@/components/WorkList";
 import Badge from "@/components/Badge";
 import Swarm from "@/components/Swarm";
@@ -73,33 +72,37 @@ export default function HomePage() {
         </nav>
 
         <header className="hero" id="top" data-build-section>
-          <dl className="hero-meta" data-build="Meta">
-            {heroMeta.map((m) => (
-              <div key={m.k}>
-                <dt>{m.k}</dt>
-                <dd>{m.v}</dd>
-              </div>
-            ))}
-          </dl>
-          <figure className="side" data-build="Flagship" data-build-kind="media">
-            <PixelImage src="/projects/crimefloor-hero.jpg" alt="Crimefloor evidence floor: case files pinned inside crime-scene tape" />
-            <figcaption>
-              <span>Flagship</span>
-              <span>Crimefloor</span>
-            </figcaption>
-          </figure>
-          <h1 id="hero-h" className="cap" tabIndex={-1} data-build="Headline" aria-label={headline.join(" ")}>
-            {headline.map((line) => (
-              <span className="ln ln-d" key={line} aria-hidden="true">
+          {/* one composed screen: the headline, sized to fit both the width and the height, then the facts and a scroll cue */}
+          <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
+            {headline.map((line, i) => (
+              <span className="ln ln-d" key={line} aria-hidden="true" data-build={`Line ${i + 1}`}>
                 <span>{line}</span>
               </span>
             ))}
-            {headlinePhone.map((line) => (
-              <span className="ln ln-m" key={line} aria-hidden="true">
+            {headlinePhone.map((line, i) => (
+              <span className="ln ln-m" key={line} aria-hidden="true" data-build={`Line ${i + 1}`}>
                 <span>{line}</span>
               </span>
             ))}
           </h1>
+          {/* the ID card hangs from the top of the screen in the right column */}
+          <div className="hero-badge" data-build="Badge" data-build-kind="media">
+            <Badge />
+          </div>
+          <div className="hero-foot">
+            <dl className="hero-meta">
+              {heroMeta.map((m) => (
+                <div key={m.k} data-build={m.k}>
+                  <dt>{m.k}</dt>
+                  <dd>{m.v}</dd>
+                </div>
+              ))}
+            </dl>
+            <a className="hero-cue" href="#work" data-build="Scroll cue">
+              <span>Scroll to the work</span>
+              <i aria-hidden="true" />
+            </a>
+          </div>
         </header>
 
         <section className="about" aria-label="About" data-build-section data-build="About">
@@ -168,9 +171,6 @@ export default function HomePage() {
                 </a>
               </Magnet>
             </div>
-          </div>
-          <div className="badge-slot" data-build="Badge" data-build-kind="media">
-            <Badge />
           </div>
           <div className="foot-row">
             <span>{person.name}</span>

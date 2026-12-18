@@ -7,8 +7,8 @@ export const person = {
   resume: "/resume.pdf",
 };
 
-/** Hero headline, one entry per line (each line reveals on its own). */
-export const headline = ["Products people play,", "built end to end by", "Satvik Pathak, SDE/FDE."];
+/** Hero headline, one entry per line (each line reveals on its own). Four lines so it fills the screen on desktops. */
+export const headline = ["Products people", "play, built end", "to end by Satvik", "Pathak, SDE/FDE."];
 
 /** The same headline broken for narrow phones. */
 export const headlinePhone = ["Products", "people play,", "built end to", "end by Satvik", "Pathak, SDE/FDE."];

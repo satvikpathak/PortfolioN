@@ -408,6 +408,8 @@ export default function Swarm() {
       const t = performance.now();
       list.forEach((j) => {
         if (j.revealed || j.queued) return;
+        // not rendered at this width (the phone-only headline lines on a desktop, and the reverse): nothing to build
+        if (j.el.getClientRects().length === 0) return reveal(j, true);
         j.queued = true;
         queue.push(j);
         j.timer = setTimeout(() => selfBuild(j), SELF);
