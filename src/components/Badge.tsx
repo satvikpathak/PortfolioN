@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { badge, person } from "@/data/site";
 import type { LanyardProps } from "./rb/Lanyard";
 import { useTheme } from "./ThemeToggle";
@@ -17,35 +17,40 @@ function loadImage(src: string) {
   });
 }
 
-/** Draws the card face from the badge image: a circle crop, the name and role, in the page's own fonts. */
+/** The card face texture's height: the name and role stay crisp on a 2x screen at any size the card is shown. */
+const FACE_H = 2048;
+
+/** Gives the main thread back between the steps of drawing the face, so none of them is a long task. */
+const pause = () =>
+  new Promise<void>((resolve) => {
+    const s = (globalThis as { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+    if (s?.yield) s.yield().then(resolve, resolve);
+    else setTimeout(resolve, 0);
+  });
+
+/**
+ * Draws the card face from the badge image: a circle crop, the name and role, in the page's own fonts. It is drawn at
+ * FACE_H pixels tall (the layout below is in 640 x 900 units, scaled up), so the text is drawn at full size, never
+ * upscaled, and handed to the card as a canvas (no PNG encode).
+ */
 async function drawFace(ring: "orange" | "silver") {
   const img = await loadImage(badge.image);
+  await img.decode?.().catch(() => {});
   await document.fonts.ready;
-  const c = document.createElement("canvas");
-  c.width = W;
-  c.height = H;
-  const x = c.getContext("2d");
-  if (!x) return null;
-  const g = x.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, "#1b1b1b");
-  g.addColorStop(1, "#0a0a0a");
-  x.fillStyle = g;
-  x.fillRect(0, 0, W, H);
+  await pause();
 
-  // the picture, cropped to its circle (the source has white corners)
-  const r = 190;
-  const cx = W / 2;
-  const cy = 380;
-  const tmp = document.createElement("canvas");
-  tmp.width = tmp.height = r * 2;
-  const t = tmp.getContext("2d");
-  if (!t) return null;
+  // the picture, cropped square and (silver) desaturated at its own size, on a canvas that is cheap to read back
   const s = Math.min(img.naturalWidth, img.naturalHeight);
   const inset = s * 0.055;
-  t.drawImage(img, (img.naturalWidth - s) / 2 + inset, (img.naturalHeight - s) / 2 + inset, s - inset * 2, s - inset * 2, 0, 0, r * 2, r * 2);
+  const side = Math.max(1, Math.round(s - inset * 2));
+  const tmp = document.createElement("canvas");
+  tmp.width = tmp.height = side;
+  const t = tmp.getContext("2d", { willReadFrequently: true });
+  if (!t) return null;
+  t.drawImage(img, (img.naturalWidth - s) / 2 + inset, (img.naturalHeight - s) / 2 + inset, side, side, 0, 0, side, side);
   if (ring === "silver") {
     // desaturate by hand: canvas filters are missing in Safari
-    const d = t.getImageData(0, 0, r * 2, r * 2);
+    const d = t.getImageData(0, 0, side, side);
     for (let i = 0; i < d.data.length; i += 4) {
       const v = d.data[i] * 0.3 + d.data[i + 1] * 0.59 + d.data[i + 2] * 0.11;
       const lift = Math.min(255, v * 1.08);
@@ -53,11 +58,30 @@ async function drawFace(ring: "orange" | "silver") {
     }
     t.putImageData(d, 0, 0);
   }
+  await pause();
+
+  const k = FACE_H / H;
+  const c = document.createElement("canvas");
+  c.width = Math.round(W * k);
+  c.height = FACE_H;
+  const x = c.getContext("2d");
+  if (!x) return null;
+  x.scale(k, k);
+  const g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#1b1b1b");
+  g.addColorStop(1, "#0a0a0a");
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+
+  const r = 190;
+  const cx = W / 2;
+  const cy = 380;
   x.save();
   x.beginPath();
   x.arc(cx, cy, r, 0, Math.PI * 2);
   x.clip();
-  x.drawImage(tmp, cx - r, cy - r);
+  x.imageSmoothingQuality = "high";
+  x.drawImage(tmp, cx - r, cy - r, r * 2, r * 2);
   x.restore();
 
   const css = getComputedStyle(document.documentElement);
@@ -79,19 +103,22 @@ async function drawFace(ring: "orange" | "silver") {
   x.fillText("SP", 48, 836);
   x.textAlign = "right";
   x.fillText("Products people play", W - 48, 836);
-  return c.toDataURL("image/png");
+  return c;
 }
 
 /**
  * The badge, hanging in the hero. Everyone gets the card as plain HTML at first paint (no JavaScript, reduced motion,
  * Save-Data or a 3D failure keep it). three.js and the strap physics start loading once the page is idle during the
- * intro, and the card you can grab, swing and flip takes the card's place only after its first frame has drawn.
- * Phones get a smaller card that hangs still until touched.
+ * intro, and the card you can grab, swing and flip takes the card's place only after its first frame has drawn. The 3D
+ * card is drawn in a layer over the whole viewport, hanging from the top of this box, so it can be dragged anywhere
+ * without being clipped; the HTML card stays in place (hidden) as its measure. Phones get a smaller card that hangs
+ * still until touched.
  */
 export default function Badge() {
   const ref = useRef<HTMLDivElement>(null);
   const theme = useTheme();
-  const [face, setFace] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [face, setFace] = useState<HTMLCanvasElement | null>(null);
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [phone, setPhone] = useState(false);
@@ -121,9 +148,9 @@ export default function Badge() {
     const load = () => {
       setPhone(window.matchMedia("(max-width: 760px)").matches);
       Promise.all([drawFace(badge.ring), import("./rb/Lanyard")])
-        .then(([url, mod]) => {
-          if (!alive || !url) return;
-          setFace(url);
+        .then(([canvas, mod]) => {
+          if (!alive || !canvas) return;
+          setFace(canvas);
           setLanyard(() => mod.default);
         })
         .catch(() => {});
@@ -138,9 +165,22 @@ export default function Badge() {
     };
   }, []);
 
+  // where the 3D card hangs: from the top of this box, at the HTML card's place and width (read every frame it is shown)
+  const place = useCallback(() => {
+    const box = ref.current;
+    const card = cardRef.current;
+    if (!box || !card || !card.offsetWidth) return null;
+    const b = box.getBoundingClientRect();
+    const c = card.getBoundingClientRect();
+    // at rest the strap runs under the nav's solid part
+    const nav = document.querySelector(".nav")?.getBoundingClientRect();
+    return { x: c.left + c.width / 2, y: b.top, card: card.offsetWidth, hang: c.top - b.top, under: nav ? nav.bottom * 0.7 : 0 };
+  }, []);
+  const watch = useCallback(() => ref.current, []);
+
   return (
     <div ref={ref} className={`badge badge-${badge.ring}${ready ? " badge-3d" : ""}`} aria-hidden="true">
-      <div className="badge-card">
+      <div ref={cardRef} className="badge-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={badge.image} alt="" width={182} height={182} loading="lazy" decoding="async" />
         <b>{person.name}</b>
@@ -158,10 +198,9 @@ export default function Badge() {
           finish="glossy"
           metal="silver"
           strapColor={theme === "dark" ? "#3a3a3a" : "#161616"}
-          size={phone ? 0.62 : 0.6}
-          strapLength={phone ? 0.5 : 0.62}
           breeze={phone ? 0 : 0.35}
-          anchor={phone ? "right" : "center"}
+          layer={{ place, watch }}
+          className={ready ? undefined : "lanyard-wait"}
           onReady={() => setReady(true)}
           onFail={() => {
             // WebGL went away: back to the HTML card

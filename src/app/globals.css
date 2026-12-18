@@ -173,7 +173,7 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
   --nav-h: 60px;
   --hero-pt: clamp(12px, 3svh, 40px);
   /* the card's width: the headline keeps clear of it, nothing else is reserved */
-  --card-w: clamp(180px, 13vw, 220px);
+  --card-w: clamp(240px, 18vw, 300px);
   --col-gap: clamp(16px, 2.4vw, 40px);
   /* room kept for the facts row, the gaps and the padding: the headline gets the rest of the height */
   --reserve: clamp(210px, 30svh, 300px);
@@ -187,8 +187,8 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
 .hero h1 {
   grid-column: 1; grid-row: 1; align-self: start; margin: 0; white-space: nowrap; position: relative; z-index: 1;
   /* as wide as the longest line allows, and never taller than the screen leaves for it */
-  font-size: min(calc((100vw - 2 * var(--pad) - var(--card-w) - var(--col-gap)) / var(--hk, 7.85)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
-  font-size: min(calc((100cqw - var(--card-w) - var(--col-gap)) / var(--hk, 7.85)), max(28px, calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94))));
+  font-size: min(calc((100vw - 2 * var(--pad) - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 7.85)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
+  font-size: min(calc((100cqw - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 7.85)), max(28px, calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94))));
 }
 .hero-foot {
   grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(12px, 1.6vw, 24px); align-items: end;
@@ -363,7 +363,8 @@ html.live-full, html.live-full body { overflow: hidden; }
 .badge-card b { margin-top: 13%; font: 800 clamp(16px, 2.4vw, 26px) / 1 var(--font-display); text-transform: uppercase; letter-spacing: -0.01em; text-align: center; }
 .badge-card i { margin-top: 5%; font: 500 11px / 1 var(--font-body); font-style: normal; color: #b9b6b0; }
 .badge-card small { align-self: end; display: flex; justify-content: space-between; width: 100%; padding-top: 6%; border-top: 1px solid #3a3a3a; font: 500 9px / 1 var(--font-body); color: #8d8a84; }
-.badge.badge-3d .badge-card { position: absolute; left: 0; right: 0; top: 0; opacity: 0; pointer-events: none; }
+/* the 3D card is drawn in a layer over the page; the HTML card stays where it is (hidden) as its measure */
+.badge.badge-3d .badge-card { opacity: 0; pointer-events: none; }
 .badge .lanyard { transition: opacity 0.4s; }
 .badge:not(.badge-3d) .lanyard { opacity: 0; }
 .foot-row {
@@ -421,17 +422,17 @@ html[data-intro="show"] .swarm-pill { display: none; }
   .nav-l i { display: none; }
   .hero {
     /* on a phone the card hangs in a short band above the headline, at the right */
-    --nav-h: 52px; --lines: 5; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(118px, 18svh, 150px);
+    --nav-h: 52px; --lines: 5; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(142px, 21.6svh, 180px);
     --reserve: calc(clamp(250px, 40svh, 340px) + var(--badge-h));
     grid-template-rows: var(--badge-h) auto 1fr auto; row-gap: 0;
   }
   .hero h1 { margin-bottom: 18px; }
   .hero h1 { grid-row: 2; }
   .hero-foot { grid-row: 4; }
-  .hero-badge { right: 0; width: 160px; height: calc(var(--badge-h) + var(--nav-h) + var(--hero-pt)); }
+  .hero-badge { right: 0; width: 180px; height: calc(var(--badge-h) + var(--nav-h) + var(--hero-pt)); }
   .hero .badge { padding-top: calc(var(--nav-h) + 6px); }
-  .hero .badge-card { width: 96px; border-radius: 8px; }
-  .hero .badge-card b { margin-top: 10%; font-size: 8px; white-space: nowrap; letter-spacing: 0; }
+  .hero .badge-card { width: 115px; border-radius: 9px; }
+  .hero .badge-card b { margin-top: 10%; font-size: 9.5px; white-space: nowrap; letter-spacing: 0; }
   .hero .badge-card i, .hero .badge-card small { display: none; }
   .hero .badge:not(.badge-3d)::before { height: calc(var(--nav-h) + 6px); width: 6px; margin-left: -3px; }
   .hero-foot { border-top: 0; }

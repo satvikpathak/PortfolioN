@@ -1,7 +1,8 @@
 /*
  * Noise from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/Noise-TS-CSS). Unchanged.
+ * Added with the shadcn CLI (https://reactbits.dev/r/Noise-TS-CSS). Changed: the grain tile is painted when the main
+ * thread is idle, not during the first load.
  */
 'use client';
 
@@ -147,16 +148,23 @@ const Noise = ({
     const grain = grainRef.current;
     if (!grain) return undefined;
     let alive = true;
-    const canvas = paintTile(clamp(contrast, 0, 1), colored);
-    canvas?.toBlob(blob => {
-      if (!alive || !blob) return;
-      const previous = urlRef.current;
-      urlRef.current = URL.createObjectURL(blob);
-      grain.style.backgroundImage = `url("${urlRef.current}")`;
-      if (previous) URL.revokeObjectURL(previous);
-    });
+    const paint = () => {
+      if (!alive) return;
+      const canvas = paintTile(clamp(contrast, 0, 1), colored);
+      canvas?.toBlob(blob => {
+        if (!alive || !blob) return;
+        const previous = urlRef.current;
+        urlRef.current = URL.createObjectURL(blob);
+        grain.style.backgroundImage = `url("${urlRef.current}")`;
+        if (previous) URL.revokeObjectURL(previous);
+      });
+    };
+    const idle = typeof window.requestIdleCallback === 'function';
+    const id = idle ? window.requestIdleCallback(paint, { timeout: 4000 }) : window.setTimeout(paint, 1200);
     return () => {
       alive = false;
+      if (idle) window.cancelIdleCallback(id);
+      else window.clearTimeout(id);
     };
   }, [contrast, colored]);
 

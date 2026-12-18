@@ -11,3 +11,38 @@
   width: 100%;
   height: 100%;
 }
+
+/* layer mode: over the whole viewport, never clipped; only the card (the hit area, cut to its outline) takes the pointer */
+.lanyard.lanyard-layer {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 30;
+  transition: opacity 0.4s;
+}
+
+.lanyard-layer.lanyard-wait {
+  opacity: 0;
+}
+
+.lanyard-layer .lanyard-canvas {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.lanyard-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  clip-path: polygon(0 0, 0 0, 0 0);
+}
