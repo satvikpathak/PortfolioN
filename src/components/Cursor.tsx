@@ -29,8 +29,17 @@ export default function Cursor() {
         running = true;
         raf = requestAnimationFrame(tick);
       }
-      const el = e.target instanceof Element ? e.target.closest("a,button,[data-hot]") : null;
+      const t = e.target instanceof Element ? e.target : null;
+      const el = t?.closest("a,button,[data-hot],[data-cursor]");
       ring.current?.classList.toggle("big", !!el);
+      // a row that opens something: the ring says so, unless the pointer is on one of the row's own links or buttons
+      const own = t?.closest("a,button,video,iframe,.live");
+      const word = t?.closest<HTMLElement>("[data-cursor]")?.dataset.cursor;
+      const label = word && (!own || own.classList.contains("flowing-menu__hit")) ? word : "";
+      if (ring.current && ring.current.dataset.label !== label) {
+        if (label) ring.current.dataset.label = label;
+        else delete ring.current.dataset.label;
+      }
     };
     const tick = () => {
       rx += (mx - rx) * 0.16;

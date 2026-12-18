@@ -82,43 +82,42 @@ async function drawFace(ring: "orange" | "silver") {
 }
 
 /**
- * The badge. Everyone gets the card as plain HTML first (no JavaScript, phones, reduced motion, or a 3D failure all
- * keep it). On a desktop with a mouse, three.js and the strap physics load once the contact section is close, and the
- * card you can grab and throw takes the card's place only after its first frame has drawn.
+ * The badge, hanging in the hero. Everyone gets the card as plain HTML at first paint (no JavaScript, reduced motion,
+ * Save-Data or a 3D failure keep it). three.js and the strap physics start loading once the page is idle during the
+ * intro, and the card you can grab, swing and flip takes the card's place only after its first frame has drawn.
+ * Phones get a smaller card that hangs still until touched.
  */
 export default function Badge() {
   const ref = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState<string | null>(null);
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
+  const [phone, setPhone] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const still =
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      !window.matchMedia("(hover: hover) and (pointer: fine)").matches ||
-      window.innerWidth < 900;
-    if (still) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
     let alive = true;
-    const io = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        io.disconnect();
-        Promise.all([drawFace(badge.ring), import("./rb/Lanyard")])
-          .then(([url, mod]) => {
-            if (!alive || !url) return;
-            setFace(url);
-            setLanyard(() => mod.default);
-          })
-          .catch(() => {});
-      },
-      { rootMargin: "600px 0px" },
-    );
-    io.observe(el);
+    const load = () => {
+      setPhone(window.matchMedia("(max-width: 760px)").matches);
+      Promise.all([drawFace(badge.ring), import("./rb/Lanyard")])
+        .then(([url, mod]) => {
+          if (!alive || !url) return;
+          setFace(url);
+          setLanyard(() => mod.default);
+        })
+        .catch(() => {});
+    };
+    // after first paint, when the main thread is free (the intro is still up, so it is ready by Enter)
+    const idle = "requestIdleCallback" in window;
+    const id = idle ? window.requestIdleCallback(load, { timeout: 2500 }) : window.setTimeout(load, 900);
     return () => {
       alive = false;
-      io.disconnect();
+      if (idle) window.cancelIdleCallback(id);
+      else clearTimeout(id);
     };
   }, []);
 
@@ -142,9 +141,10 @@ export default function Badge() {
           finish="glossy"
           metal="silver"
           strapColor="#161616"
-          size={0.52}
-          strapLength={0.55}
-          breeze={0.35}
+          size={phone ? 0.62 : 0.6}
+          strapLength={phone ? 0.5 : 0.62}
+          breeze={phone ? 0 : 0.35}
+          anchor={phone ? "right" : "center"}
           onReady={() => setReady(true)}
           onFail={() => {
             // WebGL went away: back to the HTML card

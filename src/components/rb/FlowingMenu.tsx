@@ -26,6 +26,14 @@ export interface FlowingMenuItem {
   external?: boolean;
   link?: string;
   image?: string;
+  /**
+   * Makes the whole row open something in place: the title becomes a button (named by openLabel) and a click or tap
+   * anywhere on the row that is not on its own link or button presses it.
+   */
+  onOpen?: () => void;
+  openLabel?: string;
+  /** A word the custom cursor shows over the row. */
+  cursor?: string;
   /** Muted loop that plays in the band's pictures while the band covers this row (stills only with reduced motion). */
   video?: string;
   marquee?: string;
@@ -696,7 +704,22 @@ function FlowingMenu({
               </span>
               <span className={LABEL}>
                 <LabelTag className={LABEL_TEXT} data-intro-line="">
-                  {item.text}
+                  {item.onOpen ? (
+                    <button
+                      type="button"
+                      className="flowing-menu__hit"
+                      aria-label={item.openLabel}
+                      {...handlers}
+                      onClick={event => {
+                        handlers.onClick(event);
+                        item.onOpen?.();
+                      }}
+                    >
+                      {item.text}
+                    </button>
+                  ) : (
+                    item.text
+                  )}
                 </LabelTag>
                 {active && <span className={DOT} aria-hidden="true" />}
               </span>
@@ -713,7 +736,22 @@ function FlowingMenu({
             </>
           );
           return (
-            <li key={`${item.text}-${index}`} className={ITEM}>
+            <li
+              key={`${item.text}-${index}`}
+              className={ITEM}
+              data-cursor={item.cursor}
+              onClick={
+                item.onOpen
+                  ? event => {
+                      // the row's own links and buttons, the open window, and selecting text keep their behaviour
+                      const t = event.target as Element;
+                      if (t.closest('a, button, input, select, textarea, video, iframe, label, .live, [role="button"]')) return;
+                      if (window.getSelection()?.toString()) return;
+                      item.onOpen?.();
+                    }
+                  : undefined
+              }
+            >
               {dividers && index > 0 && <span className={DIVIDER} data-intro-rule="" aria-hidden="true" />}
               <div
                 className={HEAD}
@@ -721,7 +759,9 @@ function FlowingMenu({
                   rows.current[index] = { ...rows.current[index], item: node };
                 }}
               >
-              {item.link ? (
+              {item.onOpen ? (
+                <div className={LINK}>{content}</div>
+              ) : item.link ? (
                 <a
                   className={LINK}
                   href={item.link}
