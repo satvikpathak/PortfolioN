@@ -536,6 +536,7 @@ export default function Swarm() {
     );
 
     const onReady = () => {
+      if (halted) return;
       setUsable(true);
       sections.forEach((s) => {
         io.unobserve(s);
@@ -544,6 +545,7 @@ export default function Swarm() {
     };
 
     replayRef.current = () => {
+      if (halted) return;
       // the section taking most of the screen
       let best: Element | null = null;
       let most = 0;
