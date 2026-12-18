@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { badge, person } from "@/data/site";
 import type { LanyardProps } from "./rb/Lanyard";
+import { useTheme } from "./ThemeToggle";
 
 const W = 640;
 const H = 900;
@@ -89,6 +90,7 @@ async function drawFace(ring: "orange" | "silver") {
  */
 export default function Badge() {
   const ref = useRef<HTMLDivElement>(null);
+  const theme = useTheme();
   const [face, setFace] = useState<string | null>(null);
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
@@ -140,7 +142,7 @@ export default function Badge() {
           cardColor="#0d0d0d"
           finish="glossy"
           metal="silver"
-          strapColor="#161616"
+          strapColor={theme === "dark" ? "#3a3a3a" : "#161616"}
           size={phone ? 0.62 : 0.6}
           strapLength={phone ? 0.5 : 0.62}
           breeze={phone ? 0 : 0.35}

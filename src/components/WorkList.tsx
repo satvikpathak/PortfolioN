@@ -167,11 +167,11 @@ export default function WorkList() {
         imageShape="rounded"
         speed={70}
         followCursor={0.35}
-        textColor="#0b0b0b"
+        textColor="var(--ink)"
         bgColor="transparent"
-        marqueeBgColor="#0b0b0b"
-        marqueeTextColor="#f3f2ef"
-        borderColor="#0b0b0b"
+        marqueeBgColor="var(--ink)"
+        marqueeTextColor="var(--paper)"
+        borderColor="var(--ink)"
         ariaLabel="Projects"
         labelTag="h3"
         className="work-menu"

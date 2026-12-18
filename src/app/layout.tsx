@@ -22,7 +22,18 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "Satvik Pathak — SDE/FDE" },
 };
 
-export const viewport: Viewport = { themeColor: "#0b0b0b" };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3f2ef" },
+    { media: "(prefers-color-scheme: dark)", color: "#0d0d0d" },
+  ],
+};
+
+/**
+ * Runs before first paint: puts the saved theme (or the system's) on <html>, so the page never flashes the other one.
+ * Not rendered by React, so it cannot disagree with the server's markup.
+ */
+const themeScript = `(function(){var d=document.documentElement,t;try{t=localStorage.getItem("theme")}catch(e){}if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.setAttribute("data-theme",t);var c=t==="dark"?"#0d0d0d":"#f3f2ef";var m=document.querySelectorAll('meta[name="theme-color"]');for(var i=0;i<m.length;i++)m[i].setAttribute("content",c)})();`;
 
 /**
  * Runs before first paint: every visit shows the intro, except crawlers and link-preview bots. Without JS the attribute is never set,
@@ -36,6 +47,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <script dangerouslySetInnerHTML={{ __html: introScript }} />
       </head>
       <body>{children}</body>

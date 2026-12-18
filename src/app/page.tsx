@@ -6,6 +6,7 @@ import Swarm from "@/components/Swarm";
 import DecryptedText from "@/components/rb/DecryptedText";
 import Magnet from "@/components/rb/Magnet";
 import Noise from "@/components/rb/Noise";
+import ThemeToggle from "@/components/ThemeToggle";
 import { LazyReveal, LazySplit } from "@/components/Lazy";
 import TextPressure from "@/components/rb/TextPressure";
 import { about, certificates, contactLine, experience, headline, headlinePhone, heroMeta, person, projects, socials, stack } from "@/data/site";
@@ -64,11 +65,14 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-          <Magnet padding={40} magnetStrength={3} wrapperClassName="nav-r">
-            <a href={`mailto:${person.email}`} className="pill">
-              Email me
-            </a>
-          </Magnet>
+          <div className="nav-r">
+            <ThemeToggle />
+            <Magnet padding={40} magnetStrength={3} wrapperClassName="nav-mail">
+              <a href={`mailto:${person.email}`} className="pill">
+                Email me
+              </a>
+            </Magnet>
+          </div>
         </nav>
 
         <header className="hero" id="top" data-build-section>
@@ -156,7 +160,7 @@ export default function HomePage() {
           <div className="foot-main" data-build="Contact">
             <p className="label">Contact</p>
             <div className="press">
-              <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="#0b0b0b" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
+              <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="var(--ink)" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
             </div>
             <p className="foot-line">{contactLine}</p>
             <div className="foot-acts">

@@ -15,8 +15,18 @@ import { useEffect, useRef, useState } from "react";
  * Replay in the pill rebuilds the section on screen.
  */
 
-const INK = "#111111";
-const PAPER = "#f3f2ef";
+// the page's ink and paper, read from the theme (dark arrows on light, light arrows on dark)
+let INK = "#111111";
+let PAPER = "#f3f2ef";
+let INK_RGB = "17,17,17";
+let PAPER_RGB = "243,242,239";
+function readTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const i = cs.getPropertyValue("--ink-rgb").trim().split(/\s+/).join(",");
+  const p = cs.getPropertyValue("--paper-rgb").trim().split(/\s+/).join(",");
+  if (i) INK = `rgb(${(INK_RGB = i)})`;
+  if (p) PAPER = `rgb(${(PAPER_RGB = p)})`;
+}
 const ACCENT = "#2f6bff";
 const GUIDE = "#e5484d";
 
@@ -36,8 +46,8 @@ const FAILSAFE = 1400;
  * Paints a waiting block as a wireframe of its own content: a grey bar for every line of text (measured from the
  * real text, which is laid out but transparent) and a grey block for every picture, as CSS background layers.
  */
-const WIRE_TEXT = "rgb(17 17 17 / 0.13)";
-const WIRE_MEDIA = "rgb(17 17 17 / 0.08)";
+const WIRE_TEXT = "var(--skel)";
+const WIRE_MEDIA = "var(--skel-media)";
 function measureWire(el: HTMLElement): string {
   const o = el.getBoundingClientRect();
   if (o.width < 4 || o.height < 4) return "none";
@@ -199,6 +209,10 @@ export default function Swarm() {
     const g2 = canvas.getContext("2d");
     if (!g2) return;
     const ctx: CanvasRenderingContext2D = g2;
+    readTheme();
+    // a theme switch repaints the agents in the new ink
+    const themeWatch = new MutationObserver(readTheme);
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
     const phone = !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.innerWidth < 760;
     const N = phone ? 12 : 24;
@@ -316,8 +330,8 @@ export default function Swarm() {
         job.el.querySelectorAll("h1, h2, h3").forEach((h) =>
           track(h.animate(
             [
-              { textShadow: "3px 0 0 rgba(17,17,17,0.32)", transform: "translateX(-1px)" },
-              { textShadow: "-2px 0 0 rgba(17,17,17,0.22)", transform: "translateX(1px)" },
+              { textShadow: `3px 0 0 rgba(${INK_RGB},0.32)`, transform: "translateX(-1px)" },
+              { textShadow: `-2px 0 0 rgba(${INK_RGB},0.22)`, transform: "translateX(1px)" },
               { textShadow: "none", transform: "none" },
             ],
             { duration: 120, easing: "steps(3, end)" },
@@ -470,7 +484,7 @@ export default function Swarm() {
               ctx.lineTo(Math.round(b.l) + 0.5, H);
               ctx.stroke();
             }
-            ctx.strokeStyle = "rgba(17,17,17,0.5)";
+            ctx.strokeStyle = `rgba(${INK_RGB},0.5)`;
             cross(ctx, b.l - 9, b.t - 9);
             cross(ctx, b.r + 9, b.t - 9);
             cross(ctx, b.r + 9, b.b + 9);
@@ -545,7 +559,7 @@ export default function Swarm() {
       ctx.beginPath();
       ctx.rect(m.l, m.t, m.r - m.l, m.b - m.t);
       ctx.clip();
-      ctx.fillStyle = "rgba(17,17,17,0.045)";
+      ctx.fillStyle = `rgba(${INK_RGB},0.045)`;
       ctx.fillRect(m.l, m.t, m.r - m.l, m.b - m.t);
       // the bars themselves are the block's CSS wireframe, already on the page under the selection
       void shape;
@@ -565,7 +579,7 @@ export default function Swarm() {
       ctx.lineWidth = 1;
       ctx.strokeRect(l, t, w, h);
       // handles: corners and edge midpoints
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = PAPER;
       for (const [hx, hy] of [
         [l, t], [l + w / 2, t], [l + w, t], [l + w, t + h / 2], [l + w, t + h], [l + w / 2, t + h], [l, t + h], [l, t + h / 2],
       ]) {
@@ -591,9 +605,9 @@ export default function Swarm() {
     function drawLabel(text: string, x: number, y: number) {
       ctx.font = "500 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
       const tw = ctx.measureText(text).width;
-      ctx.fillStyle = "rgba(243,242,239,0.9)";
+      ctx.fillStyle = `rgba(${PAPER_RGB},0.9)`;
       ctx.fillRect(Math.round(x) - 2, Math.round(y) - 9, Math.ceil(tw) + 4, 12);
-      ctx.fillStyle = "rgba(17,17,17,0.72)";
+      ctx.fillStyle = `rgba(${INK_RGB},0.72)`;
       ctx.fillText(text, Math.round(x), Math.round(y));
     }
 
@@ -705,6 +719,7 @@ export default function Swarm() {
     html.classList.add("bp");
 
     return () => {
+      themeWatch.disconnect();
       halted = true;
       cancelAnimationFrame(raf);
       io.disconnect();
