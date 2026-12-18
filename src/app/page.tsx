@@ -3,6 +3,7 @@ import Cursor from "@/components/Cursor";
 import PixelImage from "@/components/PixelImage";
 import WorkList from "@/components/WorkList";
 import Badge from "@/components/Badge";
+import Swarm from "@/components/Swarm";
 import DecryptedText from "@/components/rb/DecryptedText";
 import Magnet from "@/components/rb/Magnet";
 import Noise from "@/components/rb/Noise";
@@ -47,6 +48,7 @@ export default function HomePage() {
     <>
       <IntroGate />
       <Cursor />
+      <Swarm />
       <Noise fixed opacity={0.025} size={1} fps={0} dust={0} scratches={0} flicker={0} scanlines={0} zIndex={70} />
       <div id="main" suppressHydrationWarning>
         <nav className="nav" aria-label="Sections">
@@ -86,7 +88,7 @@ export default function HomePage() {
               <span>Crimefloor</span>
             </figcaption>
           </figure>
-          <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
+          <h1 id="hero-h" className="cap" tabIndex={-1} data-agent-target aria-label={headline.join(" ")}>
             {headline.map((line) => (
               <span className="ln ln-d" key={line} aria-hidden="true">
                 <span>{line}</span>
@@ -112,12 +114,14 @@ export default function HomePage() {
 
         <section id="work" aria-label="Selected work">
           <SectionHead title="Selected work" note={`${projects.length} projects, newest first`} />
-          <WorkList />
+          <div data-agent-target>
+            <WorkList />
+          </div>
         </section>
 
         <section id="experience" aria-label="Experience">
           <SectionHead title="Experience" note="Work, wins and study" />
-          <ol className="list">
+          <ol className="list" data-agent-target>
             {experience.map((x) => (
               <li key={x.title} className="row plain">
                 <h3 className="cap">{x.title}</h3>
@@ -146,7 +150,7 @@ export default function HomePage() {
         </section>
 
         <footer id="contact" className="foot">
-          <div className="foot-main">
+          <div className="foot-main" data-agent-target>
             <p className="label">Contact</p>
             <div className="press">
               <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="#0b0b0b" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
