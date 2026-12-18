@@ -208,7 +208,7 @@ html.has-cursor .walk, html.has-cursor .walk * { cursor: auto; }
 /* ---------- contact ---------- */
 .foot {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.62fr); gap: 0 clamp(16px, 3vw, 48px);
-  padding: clamp(110px, 20vh, 220px) var(--pad) 24px;
+  padding: clamp(110px, 20vh, 220px) var(--pad) 76px; /* room for the agents pill */
 }
 .foot-main { display: grid; align-content: start; gap: 22px; }
 .press { width: 86%; height: clamp(80px, 13vw, 220px); margin-left: -0.04em; }

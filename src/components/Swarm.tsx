@@ -49,7 +49,8 @@ export default function Swarm() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduce.matches) return;
     const g2 = canvas.getContext("2d");
     if (!g2) return;
     const ctx: CanvasRenderingContext2D = g2;
@@ -142,11 +143,18 @@ export default function Swarm() {
       { threshold: 0.05 },
     );
     targets.forEach((t) => io.observe(t.el));
+    // blocks can change size without scrolling (fonts, images, the badge): re-read their rects then
+    const ro = new ResizeObserver(() => {
+      dirty = true;
+    });
+    targets.forEach((t) => ro.observe(t.el));
 
     let raf = 0;
     let last = 0;
     let running = false;
-    const active = () => onRef.current && !document.hidden && targets.some((t) => t.on);
+    const html = document.documentElement;
+    const active = () =>
+      onRef.current && !reduce.matches && !document.hidden && html.classList.contains("ready") && targets.some((t) => t.on);
     const wake = () => {
       if (running || !active()) return;
       running = true;
@@ -311,12 +319,13 @@ export default function Swarm() {
       dirty = true;
     };
     const onVis = () => (document.hidden ? sleep() : wake());
-    const onToggle = () => (onRef.current ? wake() : sleep());
+    const onToggle = () => (active() ? wake() : sleep());
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onMove, { passive: true });
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("swarm:toggle", onToggle);
+    reduce.addEventListener("change", onToggle);
     // the swarm starts once the visitor is through the intro
     const start = () => {
       setUsable(true);
@@ -327,6 +336,8 @@ export default function Swarm() {
     return () => {
       sleep();
       io.disconnect();
+      ro.disconnect();
+      reduce.removeEventListener("change", onToggle);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onMove);
