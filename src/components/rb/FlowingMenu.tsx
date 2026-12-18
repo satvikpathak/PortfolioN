@@ -253,7 +253,10 @@ function FlowingMenu({
 
   // the band's pictures play their loop only while the band covers the row; sources load on first show
   const playing = useRef<boolean[]>([]);
+  // the list is on screen and the tab is visible: the only time a loop may play
+  const seen = useRef(true);
   const playBand = (index: number, node: HTMLElement, on: boolean) => {
+    on = on && seen.current;
     if (playing.current[index] === on) return;
     playing.current[index] = on;
     node.querySelectorAll('video').forEach(v => {
@@ -272,15 +275,19 @@ function FlowingMenu({
       root.querySelectorAll<HTMLVideoElement>(`.${BAND} video`).forEach(v => v.pause());
       playing.current = [];
     };
-    const onVis = () => {
-      if (document.hidden) stop();
+    let inView = true;
+    const update = () => {
+      seen.current = inView && !document.hidden;
+      if (!seen.current) stop();
     };
+    const onVis = update;
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const onMq = () => {
       if (mq.matches) stop();
     };
     const io = new IntersectionObserver(entries => {
-      if (!entries[0]?.isIntersecting) stop();
+      inView = !!entries[0]?.isIntersecting;
+      update();
     });
     io.observe(root);
     document.addEventListener('visibilitychange', onVis);

@@ -119,7 +119,8 @@ export default function WorkList() {
   const liveOpener = useRef<HTMLButtonElement | null>(null);
   const closeLive = useCallback(() => {
     setLive(null);
-    liveOpener.current?.focus({ preventScroll: true });
+    // after the window has unmounted and the page behind is no longer inert
+    requestAnimationFrame(() => liveOpener.current?.focus({ preventScroll: true }));
   }, []);
 
   const items: FlowingMenuItem[] = projects.map((p) => ({
