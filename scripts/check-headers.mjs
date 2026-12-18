@@ -107,11 +107,15 @@ async function run(base) {
     check(r.status === 200 && age >= 86400, `${media} cached for at least a day`, `${r.status} ${cc}`);
     fileHeaders(media, r);
   }
-  // a real image (a video URL gives 400 whatever the setting); every listed width is allowed by default
-  for (const src of ["/icon.jpg", "/projects/thumbs/crimefloor.webp"]) {
-    const img = await get(base, `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
-    const ok = !(img.status === 200 && /^image\//.test(img.headers.get("content-type") || ""));
-    check(ok, `/_next/image does not transform ${src}`, `${img.status} ${img.headers.get("content-type")}`);
+  // a real image (a video URL gives 400 whatever the setting). On Vercel the platform optimizer ignores
+  // images.unoptimized, so vercel.json answers 404 for /_next/image; next start answers 400 on its own.
+  const remote = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base);
+  const imagePaths = ["/icon.jpg", "/projects/thumbs/crimefloor.webp"].map((src) => `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
+  for (const p of [...imagePaths, "/_next/image/x"]) {
+    const img = await get(base, p);
+    const transformed = img.status === 200 && /^image\//.test(img.headers.get("content-type") || "");
+    check(!transformed, `${p} does not transform`, `${img.status} ${img.headers.get("content-type")}`);
+    if (remote) check(img.status === 404, `${p} answers 404 on the deployed site`, String(img.status));
   }
   for (const p of ["/robots.txt", "/sitemap.xml"]) {
     const r = await get(base, p);

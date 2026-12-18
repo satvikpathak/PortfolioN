@@ -1,0 +1,4 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [{ "src": "^/_next/image(?:/.*)?$", "status": 404 }]
+}
