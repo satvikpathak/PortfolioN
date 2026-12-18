@@ -653,6 +653,7 @@ function FlowingMenu({
     list.addEventListener('pointercancel', onTapEnd);
     const setup = () => {
       const was = !!io;
+      window.clearTimeout(tap);
       io?.disconnect();
       io = null;
       inMiddle.clear();

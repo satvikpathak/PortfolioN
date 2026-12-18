@@ -123,7 +123,7 @@ export default function Badge() {
   const [ready, setReady] = useState(false);
   const [phone, setPhone] = useState(false);
   // the 3D card starts only once the intro has gone (its loop must not take frames from the intro) and once the agents
-  // have built its block (it is drawn over the page, so it must not show over the wireframe)
+  // have built the first screen (it is drawn over the page, so it must not show over the wireframe)
   const [after, setAfter] = useState(false);
   const [built, setBuilt] = useState(false);
 
@@ -141,15 +141,16 @@ export default function Badge() {
   }, []);
 
   useEffect(() => {
-    const block = ref.current?.closest<HTMLElement>("[data-build]");
+    // wait for the whole first screen: starting WebGL mid-build would cost the last line its frames
+    const screen = ref.current?.closest<HTMLElement>("header, section") ?? ref.current?.closest<HTMLElement>("[data-build]");
     const check = () => {
-      if (block?.classList.contains("bp-wait")) return false;
+      if (screen?.matches(".bp-wait") || screen?.querySelector(".bp-wait")) return false;
       setBuilt(true);
       return true;
     };
-    if (!block || check()) return;
+    if (!screen || check()) return;
     const mo = new MutationObserver(() => check() && mo.disconnect());
-    mo.observe(block, { attributes: true, attributeFilter: ["class"] });
+    mo.observe(screen, { attributes: true, attributeFilter: ["class"], subtree: true });
     return () => mo.disconnect();
   }, []);
 
