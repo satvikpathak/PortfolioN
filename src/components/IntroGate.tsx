@@ -49,6 +49,7 @@ export default function IntroGate() {
 
   useEffect(() => {
     const html = document.documentElement;
+    html.classList.add("js-on");
     if (html.getAttribute("data-intro") !== "show") {
       markReady();
       return;

@@ -82,9 +82,17 @@ function FloatingPreview({ project, on, paused }: { project: Project | null; on:
     let fy = 0;
     let lastX = 0;
     let raf = 0;
+    let seen = false;
     const move = (e: PointerEvent) => {
       mx = e.clientX;
       my = e.clientY;
+      if (!seen) {
+        // start where the pointer is, not at the corner
+        seen = true;
+        fx = mx + 28;
+        fy = my;
+        lastX = mx;
+      }
     };
     const tick = () => {
       const el = box.current;
@@ -141,7 +149,9 @@ export default function WorkList() {
     <>
       <ol className="list" onPointerLeave={() => setHover(null)}>
         {projects.map((p) => (
-          <li key={p.title} className="row" onPointerEnter={() => {
+          <li key={p.title} className="row" onPointerEnter={(e) => {
+              // touch taps would otherwise start the hidden preview video
+              if (e.pointerType !== "mouse") return;
               setHover(p);
               setLast(p);
             }} data-hot>
