@@ -12,6 +12,7 @@ let chosen: Theme | null = null;
 // a switch is under way: the view transition applies `target` a moment later
 let busy = false;
 let target: Theme = "light";
+let running: VT | null = null;
 
 function saved(): Theme | null {
   if (chosen) return chosen;
@@ -52,7 +53,7 @@ export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, read, () => "light");
 }
 
-type VT = { ready: Promise<void> };
+type VT = { ready: Promise<void>; skipTransition?: () => void };
 type DocVT = Document & { startViewTransition?: (cb: () => void) => VT };
 
 export default function ThemeToggle() {
@@ -71,7 +72,12 @@ export default function ThemeToggle() {
     }
     const d = document as DocVT;
     const html = document.documentElement;
-    if (busy || matchMedia("(prefers-reduced-motion: reduce)").matches) return apply(next);
+    if (busy) {
+      // a press during the wipe: end it now and switch straight away
+      running?.skipTransition?.();
+      return apply(next);
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return apply(next);
     if (d.startViewTransition) {
       // a circle of the new theme grows out of the toggle
       const r = e.currentTarget.getBoundingClientRect();
@@ -81,6 +87,7 @@ export default function ThemeToggle() {
       html.classList.add("theme-vt");
       busy = true;
       const vt = d.startViewTransition(() => apply(target));
+      running = vt;
       vt.ready
         .then(() =>
           html.animate(
@@ -91,6 +98,7 @@ export default function ThemeToggle() {
         .catch(() => {})
         .finally(() => {
           busy = false;
+          running = null;
           html.classList.remove("theme-vt");
         });
       return;
