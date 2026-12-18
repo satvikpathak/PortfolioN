@@ -1,12 +1,15 @@
 /*
  * Lanyard from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/Lanyard-TS-CSS). Changed: pixel ratio capped at 1.5; the breeze
- * dies down after 8 quiet seconds and the loop rests soon after (a hover or drag wakes it); onReady and onFail callbacks.
+ * Added with the shadcn CLI (https://reactbits.dev/r/Lanyard-TS-CSS). Changed: pixel ratio capped at 2 (lower only after
+ * sustained slow frames); the breeze dies down after 8 quiet seconds and the loop rests soon after (a hover or drag wakes
+ * it); onReady and onFail callbacks; a canvas can be the card face (drawn at full size, no rescale); sharper strap; and an
+ * optional `layer` mode that draws over the whole viewport so the card is never clipped, hanging from a point on the page.
  */
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { CSSProperties } from 'react';
 import * as THREE from 'three';
 
@@ -19,6 +22,25 @@ type Anchor = 'left' | 'center' | 'right';
 type ImageFit = 'cover' | 'contain';
 type Rgb = [number, number, number];
 type Point = { clientX: number; clientY: number };
+type Source = HTMLImageElement | HTMLCanvasElement;
+type FaceSource = string | HTMLCanvasElement;
+
+/** Where the card hangs in layer mode, in CSS px of the viewport: the strap's top point, the card's width and the strap's length. */
+export interface LayerPlace {
+  x: number;
+  y: number;
+  card: number;
+  hang: number;
+  /** At rest the layer is cut this far from the top, so the strap runs under a sticky header; never while held. */
+  under?: number;
+}
+
+export interface LanyardLayer {
+  /** Read every frame while the card is shown; null when it can't be measured. */
+  place: () => LayerPlace | null;
+  /** The card is drawn only while this element is near the screen (or while it is being dragged). */
+  watch: () => HTMLElement | null;
+}
 
 interface PathLike {
   moveTo(x: number, y: number): unknown;
@@ -27,8 +49,8 @@ interface PathLike {
 }
 
 export interface LanyardProps {
-  frontImage?: string;
-  backImage?: string;
+  frontImage?: FaceSource;
+  backImage?: FaceSource;
   imageFit?: ImageFit;
   cardColor?: string;
   orientation?: Orientation;
@@ -53,11 +75,13 @@ export interface LanyardProps {
   onReady?: () => void;
   /** Called if WebGL fails after setup: the context is lost or a frame throws. */
   onFail?: () => void;
+  /** Draw in a fixed layer over the whole viewport, hanging from a point on the page (read at mount). */
+  layer?: LanyardLayer;
 }
 
 interface Settings {
-  frontImage?: string;
-  backImage?: string;
+  frontImage?: FaceSource;
+  backImage?: FaceSource;
   imageFit: ImageFit;
   cardColor: string;
   orientation: Orientation;
@@ -79,9 +103,9 @@ interface Settings {
 }
 
 interface Images {
-  front: HTMLImageElement | null;
-  back: HTMLImageElement | null;
-  strap: HTMLImageElement | null;
+  front: Source | null;
+  back: Source | null;
+  strap: Source | null;
 }
 
 interface CardLayout {
@@ -367,11 +391,21 @@ const traceRoundedRect = (path: PathLike, x: number, y: number, width: number, h
   path.bezierCurveTo(x, y + k, x + k, y, x + r, y);
 };
 
+let canvasCount = 0;
+const canvasKeys = new WeakMap<HTMLCanvasElement, string>();
+const keyOf = (source?: FaceSource) => {
+  if (!source || typeof source === 'string') return source || '';
+  let key = canvasKeys.get(source);
+  if (!key) canvasKeys.set(source, (key = `canvas:${++canvasCount}`));
+  return key;
+};
+
 const loadImage = (
   cache: Map<string, Promise<HTMLImageElement | null>>,
-  url?: string
-): Promise<HTMLImageElement | null> => {
+  url?: FaceSource
+): Promise<Source | null> => {
   if (!url) return Promise.resolve(null);
+  if (typeof url !== 'string') return Promise.resolve(url);
   const cached = cache.get(url);
   if (cached) return cached;
   const promise = new Promise<HTMLImageElement | null>(resolve => {
@@ -590,7 +624,7 @@ const buildWeaveTexture = () => {
 
 const drawFitted = (
   ctx: CanvasRenderingContext2D,
-  image: HTMLImageElement,
+  image: Source,
   width: number,
   height: number,
   fit: ImageFit
@@ -601,7 +635,7 @@ const drawFitted = (
   ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
 };
 
-const paintFace = (canvas: HTMLCanvasElement, image: HTMLImageElement | null, color: Rgb, fit: ImageFit) => {
+const paintFace = (canvas: HTMLCanvasElement, image: Source | null, color: Rgb, fit: ImageFit) => {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.fillStyle = toCss(color);
@@ -609,8 +643,10 @@ const paintFace = (canvas: HTMLCanvasElement, image: HTMLImageElement | null, co
   if (image) drawFitted(ctx, image, canvas.width, canvas.height, fit);
 };
 
-const paintStrap = (canvas: HTMLCanvasElement, image: HTMLImageElement | null, color: Rgb) => {
-  const across = 192;
+const paintStrap = (canvas: HTMLCanvasElement, image: Source | null, color: Rgb) => {
+  // 3x the original resolution, so the weave and stitching stay sharp at a pixel ratio of 2
+  const across = 576;
+  const k = across / 192;
   const along = image ? Math.max(64, Math.round((image.width / image.height) * across)) : across * 2;
   canvas.width = across;
   canvas.height = along;
@@ -628,11 +664,11 @@ const paintStrap = (canvas: HTMLCanvasElement, image: HTMLImageElement | null, c
   }
   const ink: Rgb = luminance(color) > 0.5 ? [0, 0, 0] : [1, 1, 1];
   ctx.fillStyle = toCss(ink, 0.05);
-  for (let y = 0; y < along; y += 4) ctx.fillRect(0, y, across, 1);
+  for (let y = 0; y < along; y += 4 * k) ctx.fillRect(0, y, across, k);
   ctx.fillStyle = toCss(ink, 0.2);
-  for (let y = 0; y < along; y += 14) {
-    ctx.fillRect(across * 0.075, y, 2, 8);
-    ctx.fillRect(across * 0.925 - 2, y, 2, 8);
+  for (let y = 0; y < along; y += 14 * k) {
+    ctx.fillRect(across * 0.075, y, 2 * k, 8 * k);
+    ctx.fillRect(across * 0.925 - 2 * k, y, 2 * k, 8 * k);
   }
   return along / across;
 };
@@ -903,9 +939,13 @@ const Lanyard = ({
   className = '',
   style,
   onReady,
-  onFail
+  onFail,
+  layer
 }: LanyardProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const hitRef = useRef<HTMLDivElement>(null);
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
   const settingsRef = useRef<Settings | null>(null);
   const applyRef = useRef<(() => void) | null>(null);
   const readyRef = useRef(onReady);
@@ -959,7 +999,24 @@ const Lanyard = ({
     canvas.setAttribute('aria-hidden', 'true');
     container.appendChild(canvas);
 
-    const anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const maxFace = Math.min(4096, renderer.capabilities.maxTextureSize);
+    const layer = layerRef.current ? true : false;
+    const hit = layer ? hitRef.current : null;
+    const containerEl: HTMLElement = container;
+    // world units per CSS pixel in layer mode, set by frameView
+    let unit = 0;
+    // pixel ratio cap: 2, lowered only after sustained slow frames
+    let dprCap = 2;
+    let slow = 0;
+    // wall-clock seconds: the rest fallbacks must not stretch when frames are slow (dt is capped)
+    let settleUntil = 0;
+    let swayWall = performance.now() / 1000 + 8;
+    let parked = false;
+    let clip = '';
+    let layerClip = '';
+    let under = 0;
+    const corner = new THREE.Vector3();
     const scene = new THREE.Scene();
     const environment = buildEnvironment(renderer);
     scene.environment = environment.texture;
@@ -1063,7 +1120,6 @@ const Lanyard = ({
     let placed = false;
     let hovering = false;
     let readySent = false;
-    let swayUntil = 8;
     let press: Press | null = null;
     let imageToken = 0;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
@@ -1071,20 +1127,28 @@ const Lanyard = ({
     const paintFaces = () => {
       const s = settingsRef.current!;
       const color = parseColor(s.cardColor, [1, 1, 1]);
-      const width = FACE_WIDTH;
-      const height = Math.round((FACE_WIDTH * layout.height) / layout.width);
+      // a large source (a canvas drawn for this card) is used at its own size, so its text is never upscaled
+      // within the GPU's texture limit on both sides
+      const fit = Math.floor(Math.min(maxFace, (maxFace * layout.width) / layout.height));
+      const width = Math.min(fit, Math.max(FACE_WIDTH, images.front ? images.front.width : 0));
+      const height = Math.round((width * layout.height) / layout.width);
+      const shared = !images.back || images.back === images.front;
       if (frontCanvas.width !== width || frontCanvas.height !== height) {
         frontCanvas.width = width;
         frontCanvas.height = height;
+        frontTexture.dispose();
+      }
+      if (!shared && (backCanvas.width !== width || backCanvas.height !== height)) {
         backCanvas.width = width;
         backCanvas.height = height;
-        frontTexture.dispose();
         backTexture.dispose();
       }
       paintFace(frontCanvas, images.front, color, s.imageFit);
-      paintFace(backCanvas, images.back || images.front, color, s.imageFit);
+      if (!shared) paintFace(backCanvas, images.back, color, s.imageFit);
+      // the same picture on both sides: one texture
+      backMaterial.map = shared ? frontTexture : backTexture;
       frontTexture.needsUpdate = true;
-      backTexture.needsUpdate = true;
+      if (!shared) backTexture.needsUpdate = true;
       start();
     };
 
@@ -1097,12 +1161,29 @@ const Lanyard = ({
       start();
     };
 
+    // layer mode: the strap's top point, from the page, in world units
+    const follow = () => {
+      const p = layerRef.current?.place();
+      if (!p || !unit) return false;
+      under = p.under || 0;
+      sim.anchor.set((p.x - view.width / 2) * unit, (view.height / 2 - p.y) * unit, 0);
+      sim.nodes[0].copy(sim.anchor);
+      sim.previous[0].copy(sim.anchor);
+      return true;
+    };
+
     const frameView = () => {
       const s = settingsRef.current!;
       const aspect = view.width / view.height;
       let viewHeight = layout.height / clamp(s.size, 0.15, 0.9);
       const minimumWidth = layout.width / 0.72;
       if (viewHeight * aspect < minimumWidth) viewHeight = minimumWidth / aspect;
+      const place = layer ? layerRef.current?.place() : null;
+      // layer mode: the viewport is the view, at the card's width in pixels
+      if (layer) {
+        unit = layout.width / Math.max(40, place?.card || 260);
+        viewHeight = view.height * unit;
+      }
       const viewWidth = viewHeight * aspect;
       camera.aspect = aspect;
       camera.position.set(0, 0, viewHeight / 2 / Math.tan((FOV * Math.PI) / 360));
@@ -1112,6 +1193,15 @@ const Lanyard = ({
       foilUniforms.foilKey.value.set(-2.5, 4, 6).normalize().transformDirection(camera.matrixWorldInverse);
       foilUniforms.foilFill.value.set(3, -1, 4).normalize().transformDirection(camera.matrixWorldInverse);
       foilUniforms.foilTop.value.set(0.5, 4.5, 8).normalize().transformDirection(camera.matrixWorldInverse);
+      if (layer) {
+        // the strap runs from the page's point down to the card's top edge
+        const hang = Math.max(20, place?.hang ?? 120) * unit;
+        configureSimulation(sim, layout, Math.max(0.2, hang + layout.height / 2 - layout.hangY));
+        if (!follow()) sim.anchor.set(viewWidth / 2 - layout.width, viewHeight / 2, 0);
+        sim.nodes[0].copy(sim.anchor);
+        sim.previous[0].copy(sim.anchor);
+        return;
+      }
       const anchorX = ((ANCHORS[s.anchor] ?? 0.5) - 0.5) * viewWidth;
       const anchorY = viewHeight / 2 + 0.2;
       const cardTop = viewHeight / 2 - viewHeight * mix(0.12, 0.42, clamp(s.strapLength, 0, 1));
@@ -1140,7 +1230,8 @@ const Lanyard = ({
         ring.position.set(0, layout.ringY, 0);
         applied.framingKey = '';
       }
-      const framingKey = `${layoutKey}|${s.size}|${s.anchor}|${s.strapLength}|${view.width}|${view.height}`;
+      const place = layer ? layerRef.current?.place() : null;
+      const framingKey = `${layoutKey}|${s.size}|${s.anchor}|${s.strapLength}|${view.width}|${view.height}|${place ? `${Math.round(place.card)}|${Math.round(place.hang)}` : ''}`;
       if (framingKey !== applied.framingKey) {
         frameView();
         if (!placed) {
@@ -1151,7 +1242,7 @@ const Lanyard = ({
         }
       }
 
-      const imageKey = `${s.frontImage}|${s.backImage}|${s.strapImage}`;
+      const imageKey = `${keyOf(s.frontImage)}|${keyOf(s.backImage)}|${s.strapImage}`;
       if (imageKey !== applied.imageKey) {
         const token = ++imageToken;
         Promise.all([
@@ -1280,6 +1371,24 @@ const Lanyard = ({
       clampGroup.position.copy(hang);
     };
 
+    // layer mode: the hit area is the card's outline on screen, so the rest of the page keeps its clicks and selection
+    const trackHit = () => {
+      if (!hit) return;
+      const { width, height } = layout;
+      let next = 'polygon(0 0, 0 0, 0 0)';
+      if (!parked) {
+        const points: string[] = [];
+        for (const [x, y] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+          corner.set((x * width) / 2, (y * height) / 2, 0).applyMatrix4(cardGroup.matrixWorld).project(camera);
+          points.push(`${Math.round(((corner.x + 1) / 2) * view.width)}px ${Math.round(((1 - corner.y) / 2) * view.height)}px`);
+        }
+        next = `polygon(${points.join(', ')})`;
+      }
+      if (next !== clip) hit.style.clipPath = clip = next;
+      const cut = sim.grab || !under ? '' : `inset(${Math.round(under)}px 0 0 0)`;
+      if (cut !== layerClip) containerEl.style.clipPath = layerClip = cut;
+    };
+
     const render = () => {
       if (!alive) return;
       try {
@@ -1287,6 +1396,7 @@ const Lanyard = ({
         cardGroup.quaternion.copy(sim.body.quaternion);
         updateBand();
         renderer.render(scene, camera);
+        if (hit) trackHit();
       } catch {
         // a frame that throws (a lost or broken context): stop and let the page fall back to its card
         alive = false;
@@ -1323,15 +1433,24 @@ const Lanyard = ({
         twistDamping: 3,
         grip: 40,
         gripDamping: 6,
-        breeze: reducedMotion || time > swayUntil ? 0 : clamp(s.breeze, 0, 1)
+        breeze: reducedMotion || performance.now() / 1000 > swayWall ? 0 : clamp(s.breeze, 0, 1)
       };
     };
 
     const tick = (now: number) => {
       raf = 0;
       if (!alive) return;
-      const dt = Math.min(1 / 30, Math.max(1 / 240, (now - last) / 1000));
+      const gap = now - last;
+      const dt = Math.min(1 / 30, Math.max(1 / 240, gap / 1000));
       last = now;
+      // sustained slow frames (about 3 s under 36 fps): a lower pixel ratio, one step at a time
+      slow = gap > 28 ? slow + 1 : Math.max(0, slow - 2);
+      if (slow > 90 && dprCap > 1) {
+        dprCap = dprCap > 1.5 ? 1.5 : 1;
+        slow = 0;
+        resize();
+      }
+      if (layer) follow();
       time += dt;
       const current = physics();
       stepSimulation(sim, dt, current, time);
@@ -1343,14 +1462,14 @@ const Lanyard = ({
       render();
       if (!alive) return;
       // at rest once calm, or 6 s after the breeze has died down (tiny solver jitter can keep it from ever reading calm)
-      const resting = !sim.grab && current.breeze === 0 && (sim.calm > 1.2 || time > swayUntil + 6);
-      // nothing runs while the card is off screen or the tab is hidden
-      if (visible && !document.hidden && !resting) raf = requestAnimationFrame(tick);
+      const resting = !sim.grab && current.breeze === 0 && (sim.calm > 1.2 || (now / 1000 > swayWall + 6 && now / 1000 > settleUntil));
+      // nothing runs while the card is off screen (unless it is held) or the tab is hidden
+      if ((visible || sim.grab) && !document.hidden && !resting) raf = requestAnimationFrame(tick);
     };
 
-    const start = () => {
-      swayUntil = time + 8;
-      if (raf || !visible || !alive || document.hidden) return;
+    const start = (sway = true) => {
+      if (sway) swayWall = performance.now() / 1000 + 8;
+      if (raf || !(visible || sim.grab) || !alive || document.hidden) return;
       sim.calm = 0;
       last = performance.now();
       raf = requestAnimationFrame(tick);
@@ -1374,8 +1493,10 @@ const Lanyard = ({
       return hits[0] || null;
     };
 
+    // pointer events come to the hit area in layer mode (the canvas there lets every pointer through)
+    const target: HTMLElement = hit || canvas;
     const setCursor = (value: string) => {
-      if (canvas.style.cursor !== value) canvas.style.cursor = value;
+      if (target.style.cursor !== value) target.style.cursor = value;
     };
 
     const flip = (point: THREE.Vector3) => {
@@ -1403,7 +1524,7 @@ const Lanyard = ({
         target: hit.point.clone()
       };
       press = { x: event.clientX, y: event.clientY, time: performance.now(), point: hit.point.clone() };
-      canvas.setPointerCapture?.(event.pointerId);
+      target.setPointerCapture?.(event.pointerId);
       setCursor('grabbing');
       event.preventDefault();
       start();
@@ -1429,9 +1550,10 @@ const Lanyard = ({
       sim.grab = null;
       if (press && event.type === 'pointerup' && performance.now() - press.time < 450) flip(press.point);
       press = null;
-      canvas.releasePointerCapture?.(event.pointerId);
+      target.releasePointerCapture?.(event.pointerId);
       setCursor(hovering && event.pointerType !== 'touch' ? 'grab' : '');
-      start();
+      if (layer && !visible) park();
+      else start();
     };
 
     const onTouchStart = (event: TouchEvent) => {
@@ -1440,12 +1562,19 @@ const Lanyard = ({
       if (pickCard()) event.preventDefault();
     };
 
-    canvas.addEventListener('pointerdown', onPointerDown);
-    canvas.addEventListener('pointermove', onPointerMove);
-    canvas.addEventListener('pointerup', onPointerUp);
-    canvas.addEventListener('pointercancel', onPointerUp);
-    canvas.addEventListener('lostpointercapture', onPointerUp);
-    canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+    const onPointerLeave = () => {
+      if (sim.grab) return;
+      hovering = false;
+      setCursor('');
+    };
+
+    target.addEventListener('pointerdown', onPointerDown);
+    target.addEventListener('pointermove', onPointerMove);
+    target.addEventListener('pointerup', onPointerUp);
+    target.addEventListener('pointercancel', onPointerUp);
+    target.addEventListener('lostpointercapture', onPointerUp);
+    target.addEventListener('pointerleave', onPointerLeave);
+    target.addEventListener('touchstart', onTouchStart, { passive: false });
     const onLost = () => {
       alive = false;
       cancelAnimationFrame(raf);
@@ -1456,23 +1585,56 @@ const Lanyard = ({
     const resize = () => {
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
       renderer.setSize(view.width, view.height, false);
       apply();
-      render();
+      // never a draw while the tab is hidden: it is drawn when shown again
+      if (!document.hidden) render();
     };
 
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
-    const intersectionObserver = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      if (visible) start();
-      else {
-        cancelAnimationFrame(raf);
-        raf = 0;
-      }
-    });
-    intersectionObserver.observe(container);
+    // layer mode, off screen: the card goes back to hang from its point (out of view with it) and the layer is hidden,
+    // so nothing is composited over the rest of the page
+    function park() {
+      if (!layer || sim.grab) return;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      parked = true;
+      if (follow()) placeHanging(sim, layout, false);
+      trackHit();
+      container!.style.visibility = 'hidden';
+    }
+    const unpark = () => {
+      if (!parked) return;
+      parked = false;
+      container!.style.visibility = '';
+      if (follow()) placeHanging(sim, layout, false);
+      render();
+    };
+    // layer mode: a scroll moves the strap's point, so the card swings from it for a moment
+    const onScroll = () => {
+      if (!visible || parked) return;
+      settleUntil = performance.now() / 1000 + 3;
+      start(false);
+    };
+    const watch = layer ? layerRef.current?.watch() : null;
+    const intersectionObserver = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.isIntersecting;
+        if (visible) {
+          unpark();
+          start();
+        } else if (layer) park();
+        else {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      },
+      layer ? { rootMargin: '20% 0px' } : undefined
+    );
+    intersectionObserver.observe(watch || container);
+    if (layer) window.addEventListener('scroll', onScroll, { passive: true });
     const onVisibility = () => {
       if (!document.hidden) return start();
       cancelAnimationFrame(raf);
@@ -1490,12 +1652,14 @@ const Lanyard = ({
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
-      canvas.removeEventListener('lostpointercapture', onPointerUp);
-      canvas.removeEventListener('touchstart', onTouchStart);
+      target.removeEventListener('pointerdown', onPointerDown);
+      target.removeEventListener('pointermove', onPointerMove);
+      target.removeEventListener('pointerup', onPointerUp);
+      target.removeEventListener('pointercancel', onPointerUp);
+      target.removeEventListener('lostpointercapture', onPointerUp);
+      target.removeEventListener('pointerleave', onPointerLeave);
+      target.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('scroll', onScroll);
       canvas.removeEventListener('webglcontextlost', onLost);
       [bodyMesh, frontMesh, backMesh, ring, clampMesh, eyelet, band].forEach(mesh => mesh.geometry?.dispose());
       [frontMaterial, backMaterial, edgeMaterial, metalMaterial, bandMaterial].forEach(material => material.dispose());
@@ -1506,6 +1670,16 @@ const Lanyard = ({
     };
   }, []);
 
+  if (layer) {
+    if (typeof document === 'undefined') return null;
+    // over the whole viewport, so nothing clips the card; only the card itself (the hit area) takes the pointer
+    return createPortal(
+      <div ref={containerRef} className={`lanyard lanyard-layer ${className}`.trim()} style={style} aria-hidden="true">
+        <div ref={hitRef} className="lanyard-hit" />
+      </div>,
+      document.body
+    );
+  }
   return <div ref={containerRef} className={`lanyard ${className}`.trim()} style={style} />;
 };
 
