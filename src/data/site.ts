@@ -164,11 +164,8 @@ export const projects: Project[] = [
 ];
 
 export const experience = [
-  { title: "Stealth startup", role: "SDE/FDE", period: "Sep 2026 – present" },
-  { title: "CyberthonAI", role: "1st of 82 teams, national hackathon", period: "2025" },
+  { title: "Stealth startup", role: "SDE/FDE (full-time)", period: "Sep 2026 – present" },
   { title: "DRDO", role: "Full stack intern", period: "2025" },
-  { title: "IPD Expo", role: "Winner, two years running", period: "2024 – 2025" },
-  { title: "B.Tech CSE", role: "Computer Science & Engineering", period: "2023 – present" },
 ];
 
 export const certificates = [
