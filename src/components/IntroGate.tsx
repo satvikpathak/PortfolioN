@@ -19,6 +19,7 @@ export default function IntroGate() {
   const grainRef = useRef<HTMLCanvasElement>(null);
   const liquidRef = useRef<Liquid | null>(null);
   const leaving = useRef(false);
+  const timer = useRef(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const showStill = () => rootRef.current?.classList.add("still");
@@ -33,7 +34,7 @@ export default function IntroGate() {
     root?.style.setProperty("--y", `${y ?? window.innerHeight / 2}px`);
     root?.classList.add("in");
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(
+    timer.current = window.setTimeout(
       () => {
         html.setAttribute("data-intro", "done");
         const main = document.getElementById("main");
@@ -44,7 +45,10 @@ export default function IntroGate() {
         markReady();
         // deep links (/#work) land where they point once the intro is gone
         const target = window.location.hash ? document.getElementById(decodeURIComponent(window.location.hash.slice(1))) : null;
-        if (target) target.scrollIntoView();
+        if (target) {
+          target.scrollIntoView();
+          if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+        }
         // hand keyboard and screen-reader focus to the page itself
         (target ?? document.getElementById("hero-h"))?.focus({ preventScroll: true });
       },
@@ -54,18 +58,23 @@ export default function IntroGate() {
 
   useEffect(() => {
     const html = document.documentElement;
-    html.classList.add("js-on");
     if (html.getAttribute("data-intro") !== "show") {
+      html.classList.add("js-on");
       markReady();
       return;
     }
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) showStill();
     else if (canvasRef.current && grainRef.current) {
-      const liquid = startLiquid(canvasRef.current, grainRef.current, () => {
-        liquidRef.current = null;
-        showStill();
-      });
+      let liquid: Liquid | null = null;
+      try {
+        liquid = startLiquid(canvasRef.current, grainRef.current, () => {
+          liquidRef.current = null;
+          showStill();
+        });
+      } catch {
+        liquid = null;
+      }
       if (liquid) liquidRef.current = liquid;
       else showStill();
     }
@@ -88,7 +97,10 @@ export default function IntroGate() {
       }
     };
     window.addEventListener("keydown", onKey);
+    // the gate works from here on, so the head script's 6 s safety removal can stand down
+    html.classList.add("js-on");
     return () => {
+      window.clearTimeout(timer.current);
       window.removeEventListener("keydown", onKey);
       liquidRef.current?.destroy();
       liquidRef.current = null;

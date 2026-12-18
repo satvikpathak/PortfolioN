@@ -201,3 +201,5 @@ html.ready .ln > span { transform: none; }
   .intro-enter { animation: none; opacity: 1; }
   .intro-wipe { transition: none; }
 }
+
+[tabindex="-1"]:focus { outline: none; }

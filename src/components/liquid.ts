@@ -103,6 +103,8 @@ type Target = { tex: WebGLTexture; fb: WebGLFramebuffer; w: number; h: number };
 export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement, onLost: () => void): Liquid | null {
   const gl = canvas.getContext("webgl", { antialias: false, alpha: false, depth: false, preserveDrawingBuffer: false });
   if (!gl) return null;
+  const programs: WebGLProgram[] = [];
+  const release = () => programs.forEach((pr) => gl.deleteProgram(pr));
   const program = (fs: string) => {
     const mk = (type: number, src: string) => {
       const s = gl.createShader(type)!;
@@ -115,7 +117,11 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs));
     gl.bindAttribLocation(pr, 0, "p");
     gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+      gl.deleteProgram(pr);
+      return null;
+    }
+    programs.push(pr);
     const cache = new Map<string, WebGLUniformLocation | null>();
     return {
       pr,
@@ -128,14 +134,18 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   const ring = program(RING);
   const fin = program(FINAL);
   const blur = program(BLUR);
-  if (!ring || !fin || !blur) return null;
+  if (!ring || !fin || !blur) {
+    release();
+    return null;
+  }
   const advect = program(ADVECT);
   const splat = program(SPLAT);
   const div = program(DIV);
   const jacobi = program(JACOBI);
   const grad = program(GRAD);
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -335,7 +345,11 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
     sx += (mx - sx) * 0.035;
     sy += (my - sy) * 0.035;
     vel *= 0.96;
-    if (!ringT) return;
+    if (!ringT) {
+      // could not allocate the render target: give up and show the still image
+      onCtxLost();
+      return;
+    }
     draw(ring, ringT, ringT.w, ringT.h);
     gl.uniform2f(ring.u("R"), ringT.w, ringT.h);
     gl.uniform1f(ring.u("T"), t);
@@ -366,7 +380,7 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
       gl.uniform1i(fin.u("dye"), 0);
     }
     gl.uniform1f(fin.u("on"), fluid ? 1 : 0);
-    gl.uniform1f(fin.u("W"), 0.006);
+    gl.uniform1f(fin.u("W"), 0.0015);
     // the ring fades up out of the dark over the first second and a half
     const k = Math.min(1, Math.max(0, (t - 0.1) / 1.5));
     gl.uniform1f(fin.u("F"), 1 - Math.pow(1 - k, 3));
@@ -394,6 +408,15 @@ export function startLiquid(canvas: HTMLCanvasElement, grain: HTMLCanvasElement,
   document.addEventListener("visibilitychange", onVis);
 
   const destroy = () => {
+    if (!lost) {
+      free(ringT);
+      free(tmpT);
+      if (fluid) [...fluid.vel, ...fluid.dye, ...fluid.prs, fluid.dv].forEach(free);
+      gl.deleteBuffer(quad);
+      release();
+    }
+    ringT = tmpT = null;
+    fluid = null;
     cancelAnimationFrame(raf);
     canvas.removeEventListener("webglcontextlost", onCtxLost);
     document.removeEventListener("visibilitychange", onVis);
