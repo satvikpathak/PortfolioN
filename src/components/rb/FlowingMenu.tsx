@@ -26,6 +26,8 @@ export interface FlowingMenuItem {
   external?: boolean;
   link?: string;
   image?: string;
+  /** Muted loop that plays in the band's pictures while the band covers this row (stills only with reduced motion). */
+  video?: string;
   marquee?: string;
   meta?: string;
 }
@@ -249,6 +251,19 @@ function FlowingMenu({
     });
   };
 
+  // the band's pictures play their loop only while the band covers the row; sources load on first show
+  const playing = useRef<boolean[]>([]);
+  const playBand = (index: number, node: HTMLElement, on: boolean) => {
+    if (playing.current[index] === on) return;
+    playing.current[index] = on;
+    node.querySelectorAll('video').forEach(v => {
+      if (!on) return v.pause();
+      if (prefersReduced()) return;
+      if (!v.getAttribute('src') && v.dataset.src) v.src = v.dataset.src;
+      v.play().catch(() => {});
+    });
+  };
+
   const paint = () => {
     const b = band.current;
     const s = settingsRef.current;
@@ -269,6 +284,7 @@ function FlowingMenu({
         row.band.style.clipPath = `inset(${(b.top - m.top).toFixed(2)}px ${side}px ${(m.top + m.height - b.bottom).toFixed(2)}px ${side}px round ${radius.toFixed(2)}px)`;
         state.covered = (to - from) / m.height > 0.04;
       }
+      playBand(index, row.band, row.band.style.visibility === 'visible' && state.covered);
       if (row.track) row.track.style.transform = `translate3d(${state.x.toFixed(2)}px, 0, 0)`;
     });
     if (s.carryContent) paintFloat();
@@ -702,7 +718,11 @@ function FlowingMenu({
                   {Array.from({ length: copies[index] ?? 3 }, (_, copy) => (
                     <div className={PART} key={copy}>
                       <span className={PART_TEXT}>{item.marquee ?? item.text}</span>
-                      {item.image && <span className={IMAGE} style={{ backgroundImage: `url(${item.image})` }} />}
+                      {item.image && (
+                        <span className={IMAGE} style={{ backgroundImage: `url(${item.image})` }}>
+                          {item.video && <video data-src={item.video} muted loop playsInline preload="none" tabIndex={-1} />}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

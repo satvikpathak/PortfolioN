@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import LiveWindow from "@/components/LiveWindow";
 import FlowingMenu, { type FlowingMenuItem } from "@/components/rb/FlowingMenu";
 import PixelTransition from "@/components/rb/PixelTransition";
 import { crimefloorStat, projects, type Project } from "@/data/site";
@@ -9,7 +10,13 @@ import { crimefloorStat, projects, type Project } from "@/data/site";
  * Full walkthrough in a native modal dialog: the page behind is inert, focus stays inside, Esc or a backdrop click
  * closes it and focus returns to the button that opened it. The video loads only when the dialog opens.
  */
-function WalkthroughDialog({ project, onClose }: { project: Project | null; onClose: () => void }) {
+function WalkthroughDialog({
+  project,
+  onClose,
+}: {
+  project: Project | null;
+  onClose: () => void;
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -39,7 +46,11 @@ function WalkthroughDialog({ project, onClose }: { project: Project | null; onCl
         <div>
           <div className="walk-bar">
             <h3 id="walk-title">{project.title}: walkthrough</h3>
-            <button type="button" onClick={() => dialogRef.current?.close()} aria-label="Close walkthrough">
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close walkthrough"
+            >
               Close
             </button>
           </div>
@@ -73,7 +84,21 @@ function PhoneMedia({ p }: { p: Project }) {
     <div className="row-media">
       <PixelTransition
         firstContent={still}
-        secondContent={live ? <video src={p.video} poster={p.thumb} muted loop playsInline autoPlay preload="none" /> : still}
+        secondContent={
+          live ? (
+            <video
+              src={p.video}
+              poster={p.thumb}
+              muted
+              loop
+              playsInline
+              autoPlay
+              preload="none"
+            />
+          ) : (
+            still
+          )
+        }
         gridSize={14}
         pixelColor="#0b0b0b"
         animationStepDuration={0.35}
@@ -90,21 +115,45 @@ function PhoneMedia({ p }: { p: Project }) {
 export default function WorkList() {
   const [watching, setWatching] = useState<Project | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
+  const [live, setLive] = useState<string | null>(null);
+  const liveOpener = useRef<HTMLButtonElement | null>(null);
+  const closeLive = useCallback(() => {
+    setLive(null);
+    liveOpener.current?.focus({ preventScroll: true });
+  }, []);
 
   const items: FlowingMenuItem[] = projects.map((p) => ({
     text: p.title,
     link: p.liveUrl,
     external: true,
     image: p.thumb,
+    video: p.video,
     marquee: `${p.title} · ${p.kind}`,
     meta: `${p.kind} · ${p.year}`,
     extra: (
       <div className="row-extra">
         <p className="row-sum">
-          {p.flagship && <strong>Flagship{crimefloorStat ? ` · ${crimefloorStat}` : ""}. </strong>}
+          {p.flagship && (
+            <strong>
+              Flagship{crimefloorStat ? ` · ${crimefloorStat}` : ""}.{" "}
+            </strong>
+          )}
           {p.summary}
         </p>
         <div className="row-acts">
+          {p.liveUrl && (
+            <button
+              type="button"
+              className="row-try"
+              aria-expanded={live === p.title}
+              onClick={(e) => {
+                liveOpener.current = e.currentTarget;
+                setLive((v) => (v === p.title ? null : p.title));
+              }}
+            >
+              Try it live
+            </button>
+          )}
           {p.walkthrough && (
             <button
               type="button"
@@ -124,6 +173,7 @@ export default function WorkList() {
           )}
         </div>
         <PhoneMedia p={p} />
+        {live === p.title && <LiveWindow p={p} onClose={closeLive} />}
       </div>
     ),
   }));
