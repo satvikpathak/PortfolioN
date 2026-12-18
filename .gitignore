@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# CSP hashes written by scripts/build.mjs
+/csp-hashes.json

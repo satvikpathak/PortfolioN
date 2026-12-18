@@ -4,9 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "node scripts/build.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:headers": "node scripts/check-headers.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
