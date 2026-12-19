@@ -82,7 +82,8 @@ export default function IntroGate() {
   const showStill = () => rootRef.current?.classList.add("still");
 
   const enter = useCallback((x?: number, y?: number) => {
-    if (leaving.current) return;
+    // already open (the head script took an early press): a replayed click must not run the wipe and refocus later
+    if (leaving.current || document.documentElement.getAttribute("data-intro") !== "show") return;
     leaving.current = true;
     const root = rootRef.current;
     const html = document.documentElement;
