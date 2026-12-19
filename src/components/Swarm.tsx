@@ -682,9 +682,9 @@ export default function Swarm() {
       const r = el.getBoundingClientRect();
       return r.bottom > 0 && r.top < window.innerHeight;
     };
+    // (only fed by arrive(), so always after the intro: no ready check, which would drop its first notification)
     const later = new IntersectionObserver(
       (entries) => {
-        if (!html.classList.contains("ready")) return;
         entries.forEach((e) => {
           if (!e.isIntersecting) return;
           later.unobserve(e.target);
