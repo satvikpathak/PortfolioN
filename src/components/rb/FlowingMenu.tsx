@@ -686,7 +686,8 @@ function FlowingMenu({
       io = new IntersectionObserver(
         entries => {
           entries.forEach(e => (e.isIntersecting ? inMiddle.add(e.target) : inMiddle.delete(e.target)));
-          pick();
+          // a tapped row holds until the visitor scrolls or the hold ends (then the middle row is picked)
+          if (!holding) pick();
         },
         { rootMargin: '-40% 0px -40% 0px' }
       );
