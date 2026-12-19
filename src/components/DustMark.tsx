@@ -53,7 +53,8 @@ export default function DustMark({ text }: { text: string }) {
     const boot = async () => {
       await (document.fonts?.ready ?? Promise.resolve());
       const { createDustEngine } = await import("@/lib/dust/engine");
-      if (!alive) return;
+      // (reduced motion may have been switched on while the fonts or the engine loaded)
+      if (!alive || reduce.matches) return;
       place();
       try {
         engine = createDustEngine({ canvas, wordmark: word, intro: true, onLost: off });
