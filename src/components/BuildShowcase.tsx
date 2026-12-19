@@ -255,6 +255,12 @@ export default function BuildShowcase() {
                 <figure className="bs-media">
                   <LiveFrame p={p} chrome />
                 </figure>
+                {/* phones: the site's link sits at the foot of the stage, by the chapter progress */}
+                {p.liveUrl && (
+                  <a className="bs-open" href={p.liveUrl} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+                    Open <span>↗</span>
+                  </a>
+                )}
               </li>
             );
           })}

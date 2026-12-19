@@ -59,8 +59,10 @@ uniform vec3 u_color;
 uniform float u_opacity;
 out vec4 o;
 void main() {
-  float a = texture(u_text, v_uv).a * texture(u_mask, v_uv * u_maskScale).r * u_opacity;
-  o = vec4(u_color * a, a);
+  // the bitmap carries its own colour (the silver), tinted by u_color (white = as drawn)
+  vec4 t = texture(u_text, v_uv); // premultiplied
+  float m = texture(u_mask, v_uv * u_maskScale).r * u_opacity;
+  o = vec4(t.rgb * u_color, t.a) * m;
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -88,6 +90,8 @@ export interface FrameParams {
   dpr: number;
   grainSize: number;
   color: [number, number, number];
+  /** Tint of the wordmark bitmap (white: its own colours). Defaults to `color`. */
+  quadColor?: [number, number, number];
   /** Opacity of the crisp quad (0 hides it). */
   quadOpacity: number;
   /** Opacity of all grains. */
@@ -167,8 +171,10 @@ export class Renderer {
   setText(r: TextRaster, gridW: number, gridH: number, stride: number): void {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.textTex);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    // premultiplied, so the smoothed (mipmapped, filtered) edges keep their colour instead of darkening
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, r.canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     // Mipmaps: the wordmark shrinks about 6x into the logo when docking and must stay smooth all the way down.
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -180,9 +186,10 @@ export class Renderer {
     this.maskH = gridH;
     gl.bindTexture(gl.TEXTURE_2D, this.maskTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gridW, gridH, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(gridW * gridH));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gridW, gridH, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(gridW * gridH).fill(255));
+    // linear: a hole left by grains has soft edges, never a staircase of cells
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.maskScale = [r.width / (gridW * stride), r.height / (gridH * stride)];
@@ -217,7 +224,7 @@ export class Renderer {
       gl.uniform4f(u.qu_rect, ...(f.quadRect ?? this.rect));
       gl.uniform2f(u.qu_view, f.viewW, f.viewH);
       gl.uniform2f(u.qu_maskScale, ...this.maskScale);
-      gl.uniform3f(u.qu_color, ...f.color);
+      gl.uniform3f(u.qu_color, ...(f.quadColor ?? f.color));
       gl.uniform1f(u.qu_opacity, f.quadOpacity);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.textTex);

@@ -186,9 +186,10 @@ export const projects: Project[] = [
   },
 ];
 
-export const experience = [
+/** `detail`: an optional second line under the role (the stealth role stays as it is, unnamed and undescribed). */
+export const experience: { title: string; role: string; period: string; detail?: string }[] = [
   { title: "Stealth startup", role: "SDE/FDE (full-time)", period: "Sep 2026 – present" },
-  { title: "DRDO", role: "Full stack intern", period: "2025" },
+  { title: "DRDO", role: "Full-stack intern", period: "2025", detail: "Built an internal compliance app used by a team of 75." },
 ];
 
 export const certificates = [

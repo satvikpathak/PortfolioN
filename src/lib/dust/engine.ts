@@ -1,10 +1,10 @@
 /**
  * The footer wordmark's dust: Northstar's landing-page particle engine (Satvik Pathak's own project), ported.
- * Changed: it lives in a canvas over the footer (canvas-local coordinates, not the viewport), the intro starts when the
- * footer comes into view (start()), there is no dock, and it pauses while off screen (setVisible) as well as while
- * the tab is hidden.
+ * Changed: it lives in a canvas over the footer (canvas-local coordinates, not the viewport), there is no dock, the
+ * wordmark is drawn in silver (setStyle), and it pauses while off screen (setVisible) as well as while the tab is
+ * hidden. The footer uses it without the intro: the letters are solid from the start, dust only under the pointer.
  *
- *   1. Intro: grains leave seven edge streams of the footer, travel along them, then spring into the wordmark's
+ *   1. Intro (optional): grains leave seven edge streams of the footer, travel along them, then spring into the wordmark's
  *      pixels; the grain solidifies into crisp type.
  *   2. Rest: the wordmark is one crisp quad. The pointer (or a finger) is a brush: grains under it are pushed out and
  *      swirl, then spring back home. When nothing moves the engine sleeps (no simulation, no draw calls).
@@ -29,14 +29,24 @@ export interface DustOptions {
   wordmark: HTMLElement;
   /** Play the intro once start() is called (false = start settled). */
   intro: boolean;
+  /** The first look (setStyle changes it). */
+  style: DustStyle;
   /** Called once the intro has ended (or was skipped). */
   onSettled?: () => void;
   /** Called once if the GPU context is lost; the engine has stopped by then. */
   onLost?: () => void;
 }
 
+export interface DustStyle {
+  /** The letters' vertical gradient, top to bottom (CSS colours). */
+  stops: readonly (readonly [number, string])[];
+  /** Loose grains, 0..1 rgb. */
+  grain: [number, number, number];
+}
+
 export interface DustEngine {
-  setColor(rgb: [number, number, number]): void;
+  /** Repaint in a new style at once (same frame: a theme switch shows no old colours). */
+  setStyle(style: DustStyle): void;
   /** Begin the intro (no-op once begun). */
   start(): void;
   /** On screen or not: off screen nothing runs. */
@@ -78,7 +88,7 @@ export function createDustEngine(opts: DustOptions): DustEngine {
   let mask = new Uint8Array(0);
   let streams: Stream[] = [];
   let word: Box = { left: 0, top: 0, right: 0, bottom: 0 };
-  let color: [number, number, number] = [0, 0, 0];
+  let style: DustStyle = opts.style;
   let scale = 1;
 
   let t = 0;
@@ -100,6 +110,8 @@ export function createDustEngine(opts: DustOptions): DustEngine {
   let started = !opts.intro;
   const stepper = createFixedStepper(C.sim.step, C.sim.maxSteps, (h) => simulate(h));
 
+  // the letters are rasterised at the screen's own resolution (up to 2x): smooth edges even if the canvas is capped lower
+  const textDpr = () => Math.max(dpr, Math.min(window.devicePixelRatio || 1, 2));
   /** The canvas's box on the page, read when needed (the footer scrolls). */
   const origin = () => opts.canvas.getBoundingClientRect();
 
@@ -111,7 +123,7 @@ export function createDustEngine(opts: DustOptions): DustEngine {
     renderer.resize(viewW, viewH, dpr);
     scale = Math.hypot(viewW, viewH) / Math.hypot(C.ref.width, C.ref.height);
 
-    const raster = rasterizeText(opts.wordmark, dpr, o);
+    const raster = rasterizeText(opts.wordmark, textDpr(), o, style.stops);
     const targets = sampleTargets(raster, Math.round(profile.budget * quality));
     word = boundsOf(targets);
     renderer.setText(raster, targets.gridW, targets.gridH, targets.stride);
@@ -121,7 +133,7 @@ export function createDustEngine(opts: DustOptions): DustEngine {
     points = new Float32Array(n * 3);
     prevPoints = new Float32Array(n * 3);
     drawPoints = new Float32Array(n * 3);
-    mask = new Uint8Array(targets.gridW * targets.gridH);
+    mask = new Uint8Array(targets.gridW * targets.gridH).fill(255); // solid until a grain leaves
     renderer.setCount(n);
     streams = buildStreams(viewW, viewH, C.ref.width, C.ref.height, word, 1.5, C.streams.leaveMargin);
 
@@ -205,7 +217,8 @@ export function createDustEngine(opts: DustOptions): DustEngine {
     const widthEnd = C.streams.widthEnd * scale;
     let settled = 0;
     prevPoints.set(points);
-    mask.fill(0);
+    // every cell is solid unless its grain has been knocked away (edge cells with no grain of their own stay solid)
+    mask.fill(255);
 
     for (let i = 0; i < s.n; i++) {
       let mode = s.mode[i];
@@ -269,7 +282,6 @@ export function createDustEngine(opts: DustOptions): DustEngine {
       // FREE / REST: physics. After the intro, particles that are home and still rest and cost nothing.
       const d = introDone ? stepParticle(s, i, dt, springP, b, noise, t, C.settle) : stepFree(s, i, dt, springP, b, noise, t);
       if (s.mode[i] === MODE.REST) {
-        mask[s.cell[i]] = 255;
         points[o] = s.px[i];
         points[o + 1] = s.py[i];
         points[o + 2] = 0;
@@ -306,7 +318,7 @@ export function createDustEngine(opts: DustOptions): DustEngine {
       drawPoints[o + 2] = points[o + 2];
     }
     renderer.upload(drawPoints, mask);
-    renderer.draw({ viewW, viewH, dpr, grainSize: C.grain.size * Math.max(1, scale), color, quadOpacity: 1, pointOpacity: 1 });
+    renderer.draw({ viewW, viewH, dpr, grainSize: C.grain.size * Math.max(1, scale), color: style.grain, quadColor: [1, 1, 1], quadOpacity: 1, pointOpacity: 1 });
     needsDraw = false;
   }
 
@@ -463,9 +475,16 @@ export function createDustEngine(opts: DustOptions): DustEngine {
   }
 
   return {
-    setColor(rgb) {
-      color = rgb;
-      if (sleeping || !raf) requestDraw();
+    setStyle(next) {
+      style = next;
+      if (destroyed) return;
+      // the same letters in the new colours (the grains keep their places), drawn now
+      const raster = rasterizeText(opts.wordmark, textDpr(), origin(), style.stops);
+      const t2 = sampleTargets(raster, Math.round(profile.budget * quality));
+      if (t2.gridW * t2.gridH !== mask.length || t2.count !== s.n) build(false);
+      else renderer.setText(raster, t2.gridW, t2.gridH, t2.stride);
+      if (visible) draw();
+      else needsDraw = true;
     },
     start() {
       if (begun) return;

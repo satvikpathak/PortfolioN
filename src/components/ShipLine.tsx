@@ -72,6 +72,7 @@ export default function ShipLine() {
             <span className="ship-when">{r.period}</span>
             <h3 className="cap">{r.title}</h3>
             <span className="ship-role">{r.role}</span>
+            {r.detail && <span className="ship-detail">{r.detail}</span>}
           </div>
         </li>
       ))}

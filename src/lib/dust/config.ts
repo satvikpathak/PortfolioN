@@ -22,7 +22,7 @@ export const PARTICLE_CONFIG = {
     mobile: 26_000,
   },
   /** Device pixel ratio cap: higher DPR means more pixels to fill, not a better look for grain. */
-  maxDpr: { desktop: 1.5, mobile: 1.5 },
+  maxDpr: { desktop: 2, mobile: 2 },
 
   /** Adaptive quality: if the engine's own work per frame (simulate + draw) stays above `budgetMs` for `frames`
    *  frames in a row, it rebuilds with fewer grains (x `scale`) and the canvas capped at `dpr`. At most `steps` times. */
