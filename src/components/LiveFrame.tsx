@@ -137,8 +137,24 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
 /** The mounted site: fresh each time the frame is active (its load and try-it state start over with it). */
 function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string; chrome: boolean; touch: boolean; box: { w: number; h: number }; onFail: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const tryRef = useRef<HTMLButtonElement>(null);
+  const doneRef = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState(false);
   const [play, setPlay] = useState(false);
+  // focus follows the switch: into the live site's controls on "try it live", back to that button on Done or Esc (a
+  // press elsewhere on the page keeps its own focus)
+  const giveBack = useRef(false);
+  const stopPlay = (returnFocus: boolean) => {
+    giveBack.current = returnFocus;
+    setPlay(false);
+  };
+  useEffect(() => {
+    if (play) doneRef.current?.focus({ preventScroll: true });
+    else if (giveBack.current) {
+      giveBack.current = false;
+      tryRef.current?.focus({ preventScroll: true });
+    }
+  }, [play]);
 
   // not loaded in time: the recording instead; a slow or refused frame offers the way out
   useEffect(() => {
@@ -152,8 +168,8 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
     if (!play) return;
     const wrap = wrapRef.current;
     const y0 = window.scrollY;
-    const stop = () => setPlay(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stop();
+    const stop = () => stopPlay(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stopPlay(true);
     const onDown = (e: Event) => wrap && !wrap.contains(e.target as Node) && stop();
     const onScroll = () => Math.abs(window.scrollY - y0) > 60 && stop();
     document.addEventListener("keydown", onKey);
@@ -171,23 +187,26 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
   const scale = box.w / VIEW_W;
   return (
     <div ref={wrapRef} className={`lf-live${loaded ? " lf-loaded" : ""}${play ? " lf-play" : ""}`} data-lenis-prevent={play || undefined}>
+      {play && (
+        <button ref={doneRef} type="button" className="lf-done" onClick={() => stopPlay(true)}>
+          Done
+        </button>
+      )}
+      {/* until "try it live" the site is a picture: nothing in it can be reached by Tab or read out */}
       <iframe
         src={url}
         title={`${p.title}, live site`}
         tabIndex={play ? 0 : -1}
+        inert={!play}
+        aria-hidden={!play || undefined}
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         allow={FRAME_ALLOW}
         referrerPolicy="strict-origin-when-cross-origin"
         onLoad={() => setLoaded(true)}
         style={{ width: VIEW_W, height: Math.max(1, Math.round(box.h / scale)), transform: `scale(${scale})` }}
       />
-      {play && (
-        <button type="button" className="lf-done" onClick={() => setPlay(false)}>
-          Done
-        </button>
-      )}
       {chrome && loaded && !play && (
-        <button type="button" className="lf-try" onClick={() => setPlay(true)}>
+        <button ref={tryRef} type="button" className="lf-try" onClick={() => setPlay(true)}>
           {touch ? "Tap" : "Click"} to try it live
         </button>
       )}

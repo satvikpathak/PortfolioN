@@ -615,25 +615,18 @@ html[data-intro="show"] .story { opacity: 0; }
   .ship-now { justify-items: start; text-align: left; }
 }
 
-/* ---------- 04 Next: the liquid-silver wordmark ---------- */
+/* ---------- 04 Next: the wordmark in dust ---------- */
 .foot-mark { grid-column: 1 / -1; margin-top: clamp(56px, 10vh, 120px); }
-.silver { position: relative; line-height: 1; }
-.silver-text {
-  display: block; white-space: nowrap; font-size: calc((100vw - 2 * var(--pad)) / var(--wk, 6.6));
-  background: linear-gradient(180deg, #1e1e1e 0%, #9a9a98 22%, #3c3c3a 46%, #0e0e0e 60%, #7c7c7a 80%, #2a2a2a 100%);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-html[data-theme="dark"] .silver-text { background-image: linear-gradient(180deg, #8a8a8a 0%, #f4f4f2 22%, #b8b8b6 46%, #6c6c6a 60%, #e2e2e0 80%, #9c9c9a 100%); }
-@media (prefers-color-scheme: dark) {
-  html:not([data-theme]) .silver-text { background-image: linear-gradient(180deg, #8a8a8a 0%, #f4f4f2 22%, #b8b8b6 46%, #6c6c6a 60%, #e2e2e0 80%, #9c9c9a 100%); }
-}
-.silver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
-.silver-live .silver-text { visibility: hidden; }
-.silver-live .silver-canvas { display: block; }
-/* print: background-clipped text prints blank, so the wordmark prints as solid ink */
+.dust { position: relative; line-height: 1; color: var(--ink); touch-action: pan-y; }
+.dust-text { display: block; white-space: nowrap; font-size: calc((100vw - 2 * var(--pad)) / var(--wk, 6.6)); color: var(--ink); }
+.dust-text > span { display: block; }
+/* the canvas covers the footer (placed by DustMark); the HTML letters keep the space and stay selectable */
+.dust-canvas { position: absolute; left: 0; top: 0; width: 0; height: 0; display: none; pointer-events: none; z-index: 1; }
+.dust-live .dust-text { color: transparent; }
+.dust-live .dust-canvas { display: block; }
 @media print {
-  .silver-text, .silver-live .silver-text { visibility: visible; background: none; color: #000; -webkit-text-fill-color: #000; }
-  .silver-canvas, .silver-live .silver-canvas { display: none; }
+  .dust-live .dust-text { color: #000; }
+  .dust-canvas, .dust-live .dust-canvas { display: none; }
 }
 
 /* ---------- 02 Build: the headline projects in three beats ---------- */

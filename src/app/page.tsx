@@ -13,7 +13,7 @@ import BuildShowcase from "@/components/BuildShowcase";
 import Chapters from "@/components/Chapters";
 import SmoothScroll from "@/components/SmoothScroll";
 import ShipLine from "@/components/ShipLine";
-import SilverMark from "@/components/SilverMark";
+import DustMark from "@/components/DustMark";
 import HeroFacts from "@/components/HeroFacts";
 import { NARRATIVE, about, certificates, contactLine, headline, headlinePhone, heroMeta, person, socials, stack } from "@/data/site";
 
@@ -194,7 +194,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="foot-mark" data-build="Wordmark">
-            <SilverMark text={NARRATIVE.next.wordmark} />
+            <DustMark text={NARRATIVE.next.wordmark} />
           </div>
           <div className="foot-row" data-build="Links">
             <span>{person.name}</span>
