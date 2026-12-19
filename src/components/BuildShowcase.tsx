@@ -150,7 +150,10 @@ export default function BuildShowcase() {
         drawGlyph(project, beat === 0 ? 0 : beat === 1 ? Math.min(1, within * 1.6) : 1);
         // the clip loads one project ahead; plays from "What I built" while the chapter holds the screen
         const next = videos[project + 1];
-        if (next && !next.src && next.dataset.src && beat >= 1) next.preload = "metadata";
+        if (next && !next.src && next.dataset.src && beat >= 1) {
+          next.preload = "metadata";
+          next.src = next.dataset.src;
+        }
         play(on && !document.hidden && beat >= 1 && q > 0 && q < 1 ? project : -1);
       };
       const onScroll = () => {
@@ -175,7 +178,10 @@ export default function BuildShowcase() {
         update();
       });
       io.observe(root);
+      // the glyph re-samples when it changes size; the section and the window decide the curtain, the beat and the nav
       if (glyph) ro.observe(glyph);
+      ro.observe(root);
+      window.addEventListener("resize", onScroll);
       // a hidden tab plays nothing; back in view, the beat decides again
       const onVis = () => {
         if (document.hidden) play(-1);
@@ -198,6 +204,7 @@ export default function BuildShowcase() {
         document.removeEventListener("visibilitychange", onVis);
         cancelAnimationFrame(raf);
         window.removeEventListener("scroll", onScroll);
+        window.removeEventListener("resize", onScroll);
         play(-1);
         root.classList.remove("bs-pin");
         root.style.removeProperty("--open");

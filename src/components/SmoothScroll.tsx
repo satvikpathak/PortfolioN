@@ -12,7 +12,17 @@ export default function SmoothScroll() {
   useEffect(() => {
     const fine = window.matchMedia("(pointer: fine)");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let lenis: { destroy: () => void; scrollTo: (to: number, o?: { immediate?: boolean; force?: boolean }) => void } | null = null;
+    let lenis: {
+      destroy: () => void;
+      stop: () => void;
+      start: () => void;
+      scrollTo: (to: number, o?: { immediate?: boolean; force?: boolean }) => void;
+    } | null = null;
+    const html = document.documentElement;
+    // the intro holds the page (overflow hidden under it): Lenis would still scroll it on a wheel or trackpad, so it
+    // stays stopped until the intro hands over
+    const inIntro = () => html.getAttribute("data-intro") === "show" && !html.classList.contains("ready");
+    const wasIntro = inIntro();
     // a click or key press stops the glide where it is (as a click stops momentum natively), so a scroll the page then
     // runs itself (a live window scrolling into view, keyboard scrolling) is not overwritten by the glide
     const halt = () => lenis?.scrollTo(window.scrollY, { immediate: true, force: true });
@@ -29,12 +39,25 @@ export default function SmoothScroll() {
       if (!alive || lenis || !(fine.matches && !reduce.matches)) return;
       lenis = new Lenis({
         autoRaf: true,
-        anchors: { offset: -56 },
+        // the nav's 56 px comes from scroll-padding-top, which Lenis applies itself
+        anchors: true,
         lerp: 0.12,
         prevent: (node: HTMLElement) =>
-          !!node.closest?.("dialog, iframe, .live-view, .live-phone, .lanyard-layer, .lanyard-hit, [data-lenis-prevent]"),
+          !!node.closest?.("#intro, dialog, iframe, .live-view, .live-phone, .lanyard-layer, .lanyard-hit, [data-lenis-prevent]"),
       });
+      if (inIntro()) lenis.stop();
     };
+    // the intro has handed over: Lenis runs, and a fresh visit with no #section starts at the top
+    const onReady = () => {
+      // a fresh visit only: a reload or back/forward keeps the position the browser restored
+      const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      if (wasIntro && !window.location.hash && (!nav || nav.type === "navigate")) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+        lenis?.scrollTo(0, { immediate: true, force: true });
+      }
+      lenis?.start();
+    };
+    window.addEventListener("site:ready", onReady);
     apply();
     window.addEventListener("pointerdown", halt, { capture: true, passive: true });
     window.addEventListener("keydown", halt, { capture: true, passive: true });
@@ -44,6 +67,7 @@ export default function SmoothScroll() {
       alive = false;
       fine.removeEventListener("change", apply);
       reduce.removeEventListener("change", apply);
+      window.removeEventListener("site:ready", onReady);
       window.removeEventListener("pointerdown", halt, { capture: true });
       window.removeEventListener("keydown", halt, { capture: true });
       lenis?.destroy();
