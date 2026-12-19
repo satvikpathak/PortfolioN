@@ -4,7 +4,9 @@ import { swarmBus } from "@/lib/swarmBus";
 import { useEffect, useRef, useState } from "react";
 
 /**
- * The page builds itself. Each block marked data-build="Name" starts as a wireframe the first time its section
+ * The page builds itself. Each block marked data-build="Name" starts as a wireframe; it is built the first time it is
+ * on screen after its section (data-build-section) has come into view, so a tall section builds block by block as it
+ * scrolls in. The first time its section
  * (data-build-section) comes into view. Small squads of agent cursors fly in on curved paths, one of them drags a
  * rubber-band selection from one corner of the block to the opposite corner, a skeleton fills the box, the real block
  * is revealed from the drag corner, a guide line and crosshairs flash, a tag says it is built, and the squad moves to
@@ -40,14 +42,15 @@ const GUIDE = "#e5484d";
  */
 type Pace = { fly: [number, number]; drag: number; hold: number; reveal: number; tag: number; self: number };
 const SLOW: Pace = { fly: [560, 700], drag: 560, hold: 140, reveal: 480, tag: 1100, self: 1650 };
-const QUICK: Pace = { fly: [400, 520], drag: 420, hold: 120, reveal: 380, tag: 800, self: 1100 };
+const QUICK: Pace = { fly: [400, 520], drag: 420, hold: 120, reveal: 380, tag: 800, self: 1450 };
 const STAGGER = 40;
 const EXIT = 500;
 /**
- * A block in view and still not built after its pace's `self` builds itself (unless its agents are mid-drag); after
- * this long it is shown whatever is going on.
+ * A block in view and still not built after its pace's `self` builds itself, unless its agents are already dragging:
+ * then they get the rest of their drag and snap (plus this margin) before it is shown whatever is going on. So a block
+ * is never idle and unbuilt for more than `self` (1.45-1.65 s), and never unbuilt at all past about 2.5 s.
  */
-const FAILSAFE = 2200;
+const FAILSAFE_MARGIN = 150;
 /** Scrolling faster than this (px/s) as a section comes in: it is built at once, without agents. */
 const FLICK = 2500;
 
@@ -440,7 +443,7 @@ export default function Swarm() {
       const s = squadJob.indexOf(j);
       // its agents are already dragging: let them finish, with a hard stop in case frames have stopped
       if (s >= 0 && performance.now() >= j.dragAt) {
-        j.timer = setTimeout(() => reveal(j, true), FAILSAFE - j.pace.self);
+        j.timer = setTimeout(() => reveal(j, true), Math.max(0, j.dragAt + j.pace.drag + j.pace.hold - performance.now()) + FAILSAFE_MARGIN);
         return;
       }
       reveal(j);
@@ -673,13 +676,43 @@ export default function Swarm() {
       ctx.fillText(text, Math.round(x), Math.round(y));
     }
 
+    // blocks still below (or above) the screen when their section comes in wait for their own turn on screen, so a
+    // tall section (the project rows, the lists) is built row by row as it scrolls in, not all at once out of sight
+    const onScreen = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
+    const later = new IntersectionObserver(
+      (entries) => {
+        if (!html.classList.contains("ready")) return;
+        entries.forEach((e) => {
+          if (!e.isIntersecting) return;
+          later.unobserve(e.target);
+          enqueue(jobs.filter((j) => j.el === e.target));
+        });
+      },
+      { rootMargin: "0px" },
+    );
+    const arrive = (list: Job[]) => {
+      const now: Job[] = [];
+      list.forEach((j) => {
+        if (j.revealed || j.queued) return;
+        // not rendered at this width, or on screen: enqueue (which shows the first at once)
+        if (j.el.getClientRects().length === 0 || onScreen(j.el)) {
+          later.unobserve(j.el);
+          now.push(j);
+        } else later.observe(j.el);
+      });
+      enqueue(now);
+    };
+
     // sections build the first time they come into view, after the intro
     const io = new IntersectionObserver(
       (entries) => {
         if (!html.classList.contains("ready")) return;
         entries.forEach((e) => {
           const mine = jobs.filter((j) => j.section === e.target);
-          if (e.isIntersecting) enqueue(mine);
+          if (e.isIntersecting) arrive(mine);
           // scrolled past before its agents got there: nobody is watching, so just show it
           // (a squad heading there is freed at once for whatever is on screen now)
           else
@@ -722,7 +755,8 @@ export default function Swarm() {
         }
       });
       if (!best) return;
-      const list = jobs.filter((j) => j.section === best && j.revealed && !j.queued && !squadJob.includes(j) && !fx.includes(j));
+      // its blocks on screen only: the rest of a tall section stays built
+      const list = jobs.filter((j) => j.section === best && j.revealed && !j.queued && !squadJob.includes(j) && !fx.includes(j) && onScreen(j.el));
       list.forEach((j) => {
         j.revealed = false;
         j.queued = false;
@@ -805,6 +839,7 @@ export default function Swarm() {
       halted = true;
       cancelAnimationFrame(raf);
       io.disconnect();
+      later.disconnect();
       window.removeEventListener("resize", onResize);
       clearTimeout(rewire);
       window.removeEventListener("site:ready", onReady);

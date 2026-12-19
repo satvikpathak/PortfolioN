@@ -38,6 +38,8 @@ export interface FlowingMenuItem {
   video?: string;
   marquee?: string;
   meta?: string;
+  /** Name for the page-building agents (data-build): the row is built on its own as it scrolls in. */
+  build?: string;
 }
 
 export interface FlowingMenuProps {
@@ -642,13 +644,27 @@ function FlowingMenu({
     // opened by a tap away from the middle)
     let raf = 0;
     let settle = 0;
+    // while a tap's row holds, only the visitor's own scrolling hands over to the middle row: a smooth scroll the
+    // page runs itself (the live window scrolling into view) does not
+    let holding = false;
     settleRef.current = () => {
       window.clearTimeout(settle);
-      if (io) settle = window.setTimeout(pick, 1500);
+      if (!io) return;
+      holding = true;
+      settle = window.setTimeout(() => {
+        holding = false;
+        pick();
+      }, 1500);
     };
-    const onScroll = () => {
+    const onUser = () => {
+      if (!holding) return;
+      holding = false;
       window.clearTimeout(settle);
-      if (!io || raf) return;
+    };
+    window.addEventListener('touchstart', onUser, { passive: true });
+    window.addEventListener('wheel', onUser, { passive: true });
+    const onScroll = () => {
+      if (holding || !io || raf) return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         pick();
@@ -658,6 +674,7 @@ function FlowingMenu({
     const setup = () => {
       const was = !!io;
       window.clearTimeout(settle);
+      holding = false;
       io?.disconnect();
       io = null;
       inMiddle.clear();
@@ -682,6 +699,8 @@ function FlowingMenu({
       cancelAnimationFrame(raf);
       window.clearTimeout(settle);
       settleRef.current = () => {};
+      window.removeEventListener('touchstart', onUser);
+      window.removeEventListener('wheel', onUser);
       window.removeEventListener('scroll', onScroll);
       touch.removeEventListener('change', setup);
     };
@@ -833,6 +852,18 @@ function FlowingMenu({
   // touch screens with the middle row live: only a real tap (a click) opens a row; a swipe that starts on a row
   // must not open it (and load its clip) on the way past
   const centreTouch = () => centreLive && window.matchMedia('(hover: none), (pointer: coarse)').matches;
+  // the visitor is moving with the keyboard (last input a key, not a pointer)
+  const keyboard = useRef(false);
+  useEffect(() => {
+    const onKey = () => (keyboard.current = true);
+    const onPointer = () => (keyboard.current = false);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('pointerdown', onPointer, true);
+    };
+  }, []);
   const linkHandlers = (item: FlowingMenuItem, index: number) => ({
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       if (event.pointerType !== 'touch' || centreTouch()) return;
@@ -845,14 +876,16 @@ function FlowingMenu({
       goTo(index, 'top');
     },
     onBlur: (event: ReactFocusEvent<HTMLElement>) => {
-      // the middle row decides on touch screens (a tap on the background blurs the link on Android)
-      if (centreTouch()) return;
+      // the middle row decides on touch screens (a tap on the background blurs the link on Android); keyboard focus
+      // leaving the list (an iPad with a keyboard) still closes the band
+      if (centreTouch() && !keyboard.current) return;
       const next = event.relatedTarget as Node | null;
       if (next && listRef.current?.contains(next)) return;
       release('bottom');
     },
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
-      if (centreTouch()) {
+      // a tap (a keyboard Enter keeps the band on the focused row: detail is 0 for a key press)
+      if (centreTouch() && event.detail > 0) {
         if (band.current.index !== index) {
           stopIntro();
           goTo(index, 'top');
@@ -923,6 +956,7 @@ function FlowingMenu({
               key={`${item.text}-${index}`}
               className={ITEM}
               data-cursor={item.cursor}
+              data-build={item.build}
               onClick={
                 item.onOpen
                   ? event => {

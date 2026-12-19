@@ -221,6 +221,7 @@ html.ready .ln > span { transform: none; }
 .about { padding: clamp(90px, 18vh, 200px) var(--pad) clamp(70px, 14vh, 160px); display: grid; justify-items: center; text-align: center; gap: 26px; }
 .about-text { margin: 0; max-width: 24ch; font: 600 clamp(26px, 3.6vw, 58px) / 1.08 var(--font-body); letter-spacing: -0.035em; }
 .stack { margin: 0; color: var(--mute); font-size: 14px; }
+.about-copy { display: grid; justify-items: center; gap: 26px; width: 100%; }
 .js-on .split-wait { visibility: hidden; }
 .lazy-reveal { display: grid; justify-items: center; width: 100%; }
 
