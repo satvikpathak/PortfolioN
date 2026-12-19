@@ -57,7 +57,10 @@ export default function DustMark({ text }: { text: string }) {
       const t = html.dataset.theme;
       return SILVER[t === "dark" || (t !== "light" && scheme.matches) ? "dark" : "light"];
     };
+    // WebGL failed or its context was lost: the plain wordmark for the rest of the visit (no retry on the next event)
+    let gaveUp = false;
     const off = () => {
+      gaveUp = true;
       engine?.destroy();
       engine = null;
       wrap.classList.remove("dust-live");
@@ -73,7 +76,8 @@ export default function DustMark({ text }: { text: string }) {
       const block = wrap.closest("[data-build]");
       const onScreen = new IntersectionObserver(([e]) => engine?.setVisible(e.isIntersecting));
       const start = () => {
-        if (engine || !alive || !html.classList.contains("ready") || block?.classList.contains("bp-wait")) return;
+        // (reduced motion switched on mid-visit: the observers below may still call this; the plain wordmark stays)
+        if (engine || !alive || refused || gaveUp || reduce.matches || !html.classList.contains("ready") || block?.classList.contains("bp-wait")) return;
         // the canvas is shown before the engine is made: the engine sizes itself from the canvas's box, which is 0 x 0
         // while hidden (it then drew into a 1 x 1 canvas and the wordmark vanished); off() hides it again on failure
         wrap.classList.add("dust-live");

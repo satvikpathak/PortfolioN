@@ -643,7 +643,8 @@ html[data-theme="dark"] .dust-text { background-image: linear-gradient(180deg, #
 .dust-live .dust-canvas { display: block; }
 /* print: background-clipped text prints blank, so the wordmark prints as solid ink */
 @media print {
-  .dust-text, .dust-live .dust-text { visibility: visible; background: none; color: #000; -webkit-text-fill-color: #000; }
+  /* (!important: the dark-theme gradient rules are more specific) */
+  .dust-text, .dust-live .dust-text { visibility: visible; background: none !important; color: #000; -webkit-text-fill-color: #000; }
   .dust-canvas, .dust-live .dust-canvas { display: none; }
 }
 
@@ -718,14 +719,16 @@ html.js .bs .bs-rail i { position: absolute; inset: 0; background: var(--paper);
   html.js .bs .bs-rail { left: var(--pad); width: calc(100% - 2 * var(--pad)); top: calc(100svh - 58px); }
   html.js .bs .bs-p {
     inset: 0 0 auto; height: 100svh; display: flex; flex-direction: column; justify-content: flex-start; gap: clamp(10px, 2svh, 18px);
-    padding: 66px var(--pad) 72px; transform: translate3d(0, calc(var(--d, 0) * 9svh), 0) scale(calc(1 - var(--d, 0) * 0.05));
+    /* bottom: clear of the count and Open row (it sits 84-88px up from the foot) */
+    padding: 66px var(--pad) 96px; transform: translate3d(0, calc(var(--d, 0) * 9svh), 0) scale(calc(1 - var(--d, 0) * 0.05));
   }
   /* the frame: edge to edge within the margins, tall, in full colour from the first beat */
   html.js .bs .bs-media, html.js .bs .bs-p[data-beat] .bs-media {
-    order: -1; flex: none; width: 100%; aspect-ratio: auto; height: clamp(190px, 43svh, 460px);
+    /* it gives way (down to 28svh) when a project's copy needs the room, so the last beat never meets the foot row */
+    order: -1; flex: 0 1 auto; min-height: 28svh; width: 100%; aspect-ratio: auto; height: clamp(190px, 43svh, 460px);
     transform: none; opacity: 1; filter: none; border-color: rgb(var(--paper-rgb) / 0.55);
   }
-  html.js .bs .bs-copy { min-height: 0; display: flex; flex-direction: column; }
+  html.js .bs .bs-copy { flex: none; min-height: 0; display: flex; flex-direction: column; }
   html.js .bs .bs-n { position: absolute; left: var(--pad); top: calc(100svh - 84px); margin: 0; }
   html.js .bs .bs-open {
     display: block; position: absolute; right: var(--pad); top: calc(100svh - 88px); color: var(--paper);

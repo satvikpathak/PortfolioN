@@ -18,7 +18,10 @@ const READY_AFTER_LOAD = 2200;
  * The site is shrunk with CSS zoom where the browser has it (not a transform): the framed page then renders at the
  * reduced pixel ratio, so a WebGL scene laid out at 1440 px draws a quarter of the pixels on a phone, not 3x more.
  */
-const ZOOM = typeof CSS !== "undefined" && CSS.supports("zoom", "0.5");
+// Chromium only (navigator.userAgentData is Chromium's): there the framed page is measured to lay out at 1440 px at
+// the reduced ratio; Firefox lays it out at 1440 px but at the full ratio (no gain), and WebKit (every iPhone) was not
+// checked, so both keep the transform, which behaves the same everywhere.
+const ZOOM = typeof CSS !== "undefined" && CSS.supports("zoom", "0.5") && typeof navigator !== "undefined" && "userAgentData" in navigator;
 /**
  * The framed site gets no camera, microphone, autoplay with sound or other powers: a site with an audio intro stays
  * silent until the visitor presses inside it.
@@ -179,6 +182,12 @@ function Live({ p, url, chrome, touch, box, shown, onFail }: { p: Project; url: 
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
   const [rawPlay, setPlay] = useState(false);
+  // try-it-live belongs to one showing: once the frame is hidden (kept warm), coming back needs a new opt-in
+  const [wasShown, setWasShown] = useState(shown);
+  if (wasShown !== shown) {
+    setWasShown(shown);
+    if (!shown) setPlay(false);
+  }
   const play = rawPlay && shown;
   // loaded, then a moment for the site's own intro before the landing still gives way
   const readyTimer = useRef(0);
@@ -204,11 +213,12 @@ function Live({ p, url, chrome, touch, box, shown, onFail }: { p: Project; url: 
   }, [play]);
 
   // not loaded in time: the recording instead; a slow or refused frame offers the way out
+  // (counted only while on show: a frame left mid-load and kept warm must not fail while nobody is watching it)
   useEffect(() => {
-    if (loaded) return;
+    if (loaded || !shown) return;
     const t = window.setTimeout(onFail, FRAME_TIMEOUT);
     return () => window.clearTimeout(t);
-  }, [loaded, onFail]);
+  }, [loaded, shown, onFail]);
 
   // trying it live: Esc, a press outside the frame, or scrolling the page hands the pointer back to the page
   useEffect(() => {
