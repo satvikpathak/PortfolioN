@@ -454,6 +454,9 @@ function FlowingMenu({
   const goTo = (index: number, from: 'top' | 'bottom' | 'center') => {
     const m = metrics.current[index];
     if (!m) return;
+    // a row still waiting for the page's build agents is finished first, so its band never opens on a wireframe
+    const waiting = rows.current[index]?.item?.closest('.bp-wait');
+    if (waiting) waiting.dispatchEvent(new Event('swarm:build', { bubbles: true }));
     const b = band.current;
     const inset = insetFor(m.height);
     const top = m.top + inset;
@@ -885,9 +888,9 @@ function FlowingMenu({
       release('bottom');
     },
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
-      // a tap (a keyboard Enter keeps the band on the focused row: detail is 0 for a key press)
-      if (centreTouch() && event.detail > 0) {
-        if (band.current.index !== index) {
+      // a tap opens its row; a tap or a keyboard Enter (detail 0) then holds it while the live window scrolls
+      if (centreTouch()) {
+        if (event.detail > 0 && band.current.index !== index) {
           stopIntro();
           goTo(index, 'top');
         }

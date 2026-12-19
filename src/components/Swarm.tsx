@@ -402,8 +402,38 @@ export default function Swarm() {
       job.revealAt = job.dragAt + job.pace.drag + job.pace.hold;
     };
 
+    // blocks still below (or above) the screen when their section comes in wait for their own turn on screen, so a
+    // tall section (the project rows, the lists) is built row by row as it scrolls in, not all at once out of sight
+    const onScreen = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > 0 && r.top < window.innerHeight;
+    };
+    // (only fed by arrive(), so always after the intro: no ready check, which would drop its first notification)
+    const later = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (!e.isIntersecting) return;
+          later.unobserve(e.target);
+          enqueue(jobs.filter((j) => j.el === e.target));
+        });
+      },
+      { rootMargin: "0px" },
+    );
+    // the next queued block still on screen; one that scrolled away while it waited goes back to waiting for its
+    // next visit (no squad flies off to the screen edge for it, and no self-build happens out of sight)
+    const take = () => {
+      for (;;) {
+        const job = queue.shift();
+        if (!job) return undefined;
+        if (job.el.getClientRects().length === 0 || onScreen(job.el)) return job;
+        job.queued = false;
+        clearTimeout(job.timer);
+        later.observe(job.el);
+      }
+    };
+
     const next = (s: number, t: number) => {
-      const job = queue.shift();
+      const job = take();
       if (job) start(s, job, t);
       else {
         squadJob[s] = null;
@@ -441,6 +471,14 @@ export default function Swarm() {
     const selfBuild = (j: Job) => {
       if (j.revealed) return;
       const s = squadJob.indexOf(j);
+      // still queued but scrolled away meanwhile: back to waiting for its next visit, not built out of sight
+      if (s < 0 && j.el.getClientRects().length > 0 && !onScreen(j.el)) {
+        const qi = queue.indexOf(j);
+        if (qi >= 0) queue.splice(qi, 1);
+        j.queued = false;
+        later.observe(j.el);
+        return;
+      }
       // its agents are already dragging: let them finish, with a hard stop in case frames have stopped
       if (s >= 0 && performance.now() >= j.dragAt) {
         j.timer = setTimeout(() => reveal(j, true), Math.max(0, j.dragAt + j.pace.drag + j.pace.hold - performance.now()) + FAILSAFE_MARGIN);
@@ -464,7 +502,11 @@ export default function Swarm() {
         queue.push(j);
         j.timer = setTimeout(() => selfBuild(j), j.pace.self);
       });
-      for (let s = 0; s < SQUADS; s++) if (!squadJob[s] && queue.length) start(s, queue.shift()!, t + s * 90);
+      for (let s = 0; s < SQUADS; s++) {
+        if (squadJob[s]) continue;
+        const job = take();
+        if (job) start(s, job, t + s * 90);
+      }
       wake();
     };
 
@@ -676,23 +718,6 @@ export default function Swarm() {
       ctx.fillText(text, Math.round(x), Math.round(y));
     }
 
-    // blocks still below (or above) the screen when their section comes in wait for their own turn on screen, so a
-    // tall section (the project rows, the lists) is built row by row as it scrolls in, not all at once out of sight
-    const onScreen = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return r.bottom > 0 && r.top < window.innerHeight;
-    };
-    // (only fed by arrive(), so always after the intro: no ready check, which would drop its first notification)
-    const later = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (!e.isIntersecting) return;
-          later.unobserve(e.target);
-          enqueue(jobs.filter((j) => j.el === e.target));
-        });
-      },
-      { rootMargin: "0px" },
-    );
     const arrive = (list: Job[]) => {
       const now: Job[] = [];
       list.forEach((j) => {
@@ -705,6 +730,17 @@ export default function Swarm() {
       });
       enqueue(now);
     };
+
+    // a block something else needs finished now (the phone rows: the middle row opens its clip): built at once
+    const onBuildNow = (e: Event) => {
+      const j = jobs.find((x) => x.el === e.target);
+      if (!j || j.revealed) return;
+      const s = squadJob.indexOf(j);
+      reveal(j);
+      if (s >= 0) j.revealAt = performance.now();
+      wake();
+    };
+    document.addEventListener("swarm:build", onBuildNow);
 
     // sections build the first time they come into view, after the intro
     const io = new IntersectionObserver(
@@ -840,6 +876,7 @@ export default function Swarm() {
       cancelAnimationFrame(raf);
       io.disconnect();
       later.disconnect();
+      document.removeEventListener("swarm:build", onBuildNow);
       window.removeEventListener("resize", onResize);
       clearTimeout(rewire);
       window.removeEventListener("site:ready", onReady);

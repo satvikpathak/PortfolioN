@@ -190,3 +190,53 @@ export const certificates = [
   { title: "DRDO internship", issuer: "Defence Research & Development Organisation", href: "/drdo.pdf", year: "2025" },
   { title: "Full stack web development", issuer: "Udemy", href: "/udemy.pdf", year: "2024" },
 ];
+
+/**
+ * The page as one story, in five chapters. Every line here is a fact already stated elsewhere on the page (the
+ * project summaries, the roles, Crimefloor's launch numbers); nothing is estimated or invented. Copy changes go here,
+ * never in the layout code.
+ */
+export const NARRATIVE = {
+  chapters: [
+    { n: "00", key: "spark", name: "Spark" },
+    { n: "01", key: "idea", name: "Idea" },
+    { n: "02", key: "build", name: "Build" },
+    { n: "03", key: "ship", name: "Ship" },
+    { n: "04", key: "next", name: "Next" },
+  ],
+  /** Chapter 02: the title, the note, and three beats per headline project (a real number where one exists). */
+  build: {
+    title: "Selected work",
+    note: `${projects.length} projects, flagship first`,
+    beats: {
+      Crimefloor: {
+        problem: "Murder mysteries, heists and cons, solved from the evidence itself.",
+        built: "A noir 3D evidence floor: read statements, receipts and texts, pin what matters, name the culprit.",
+        result: crimefloorStat ?? "A live detective game",
+      },
+      Northstar: {
+        problem: "Scoping, researching, planning and reviewing a project.",
+        built: "Five tool-using agents that do it together, backed by two classifiers I trained.",
+        result: "Trained on 1.1M arXiv papers and 108k dataset cards",
+      },
+      Cresco: {
+        problem: "Getting career-ready, week by week.",
+        built: "A GenAI career platform: readiness audits, weekly execution sprints and portfolio blueprints.",
+        result: "Live on the web",
+      },
+      "Latent Immune System": {
+        problem: "A code model that writes insecure code.",
+        built: "Finds an insecure-code direction inside Qwen2.5-Coder with multi-layer PCA and subtracts it while the model writes.",
+        result: "One dial, seven layers, no fine-tuning",
+      },
+    } as Record<string, { problem: string; built: string; result: string }>,
+  },
+  /** Chapter 03: a line drawn from the first role to the current one (oldest first). */
+  ship: {
+    title: "Where it shipped",
+    note: "From an internship to full time",
+    roles: [...experience].reverse(),
+  },
+  /** Chapter 04. */
+  next: { title: "Write to me.", wordmark: person.name },
+};

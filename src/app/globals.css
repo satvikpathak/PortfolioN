@@ -477,3 +477,99 @@ html[data-intro="show"] .swarm-pill { display: none; }
 }
 
 [tabindex="-1"]:focus { outline: none; }
+
+/* ---------- the story: chapters, the thread, the spark ---------- */
+/* the chapter kicker over each title: "02 ── Build" */
+.chap {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; margin: 0 0 clamp(14px, 2vh, 22px);
+  font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--ink);
+}
+.chap-n { font-variant-numeric: tabular-nums; }
+.chap i { display: block; width: clamp(28px, 4vw, 56px); height: 1px; background: currentColor; }
+.foot-main .chap { margin-bottom: 0; }
+
+/* the thread: bottom left, mirroring the agents pill; the silver mark rides the progress hairline */
+.story {
+  position: fixed; left: var(--pad); bottom: 18px; z-index: 31; display: flex; align-items: center; gap: 10px;
+  min-height: 34px; padding: 0 14px; border: 1px solid var(--ink); border-radius: 999px; background: var(--paper);
+  font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink);
+  pointer-events: none; opacity: 0; transition: opacity 0.4s;
+}
+.story.on { opacity: 1; }
+.story.on[data-idle] { opacity: 0; transition-duration: 0.7s; }
+html[data-intro="show"] .story { opacity: 0; }
+.story-n { font-variant-numeric: tabular-nums; }
+.story-track { position: relative; width: clamp(64px, 8vw, 120px); height: 1px; margin: 0 7px; background: var(--line); }
+.story-fill { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); }
+.story-mark {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  transform: translateX(var(--x, 0px)); transition: opacity 0.3s;
+  background: radial-gradient(circle at 50% 50%, transparent 52%, #f4f4f2 56%, #8f8f8d 68%, #dcdcda 78%, #6e6e6c 88%, transparent 92%);
+  box-shadow: 0 0 0 0.5px rgb(var(--ink-rgb) / 0.35);
+}
+.story-name { animation: story-name 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes story-name { from { opacity: 0; transform: translateY(6px); } }
+/* the intro's ring condensing into the mark */
+.story-spark {
+  position: fixed; z-index: 60; border-radius: 50%; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(circle at 50% 50%, transparent 60%, #fafaf8 62.5%, #9a9a98 67%, #e8e8e6 71%, #727270 75%, transparent 77.5%);
+  filter: drop-shadow(0 0 18px rgb(255 255 255 / 0.35));
+}
+@media (max-width: 760px) {
+  .story { left: 12px; bottom: 12px; min-height: 30px; padding: 0 11px; gap: 8px; font-size: 10px; }
+  .story-track { width: 36px; }
+  .story-name { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .story-name { animation: none; } }
+@media print { .story, .story-spark { display: none !important; } }
+
+/* ---------- 03 Ship: a line from the first role to the current one ---------- */
+.ship {
+  --draw: 1; --dot: 13px; --rail: 46px;
+  position: relative; list-style: none; margin: 0; padding: calc(var(--rail) + 30px) var(--pad) clamp(28px, 5vh, 56px);
+  display: grid; grid-template-columns: 1fr 1fr; gap: 0 clamp(24px, 6vw, 120px); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink);
+}
+.ship::before, .ship::after {
+  content: ""; position: absolute; left: calc(var(--pad) + var(--dot) / 2); right: calc(var(--pad) + var(--dot) / 2); top: var(--rail); height: 1px;
+}
+.ship::before { background: var(--line); }
+.ship::after { background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--draw)); }
+.ship-node { position: relative; display: grid; align-content: start; gap: 10px; }
+.ship-node::before {
+  content: ""; position: absolute; top: calc(-30px - var(--dot) / 2); left: 0; width: var(--dot); height: var(--dot); box-sizing: border-box;
+  border-radius: 50%; border: 1px solid var(--ink); background: var(--ink); z-index: 1;
+}
+.ship-now { justify-items: end; text-align: right; }
+.ship-now::before { left: auto; right: 0; background: var(--paper); transition: background 0.35s, box-shadow 0.35s; }
+.ship.ship-live:not(.ship-done) .ship-now::before { background: var(--paper); }
+.ship:not(.ship-live) .ship-now::before, .ship.ship-done .ship-now::before { background: var(--ink); box-shadow: 0 0 0 6px rgb(var(--ink-rgb) / 0.08); }
+.ship-node h3 { margin: 0; font-size: clamp(30px, 4.6vw, 76px); }
+.ship-when { font: 500 12px var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--mute); font-variant-numeric: tabular-nums; }
+.ship-role { font-size: 15px; }
+@media (max-width: 760px) {
+  .ship { grid-template-columns: 1fr; gap: 44px; padding: 34px var(--pad) 34px calc(var(--pad) + 34px); }
+  /* vertical: each role draws the stretch of line down to the next one's dot */
+  .ship::before, .ship::after { content: none; }
+  .ship-node:not(:last-child)::after {
+    content: ""; position: absolute; left: calc(-34px + var(--dot) / 2); top: calc(2px + var(--dot) / 2); width: 1px; height: calc(100% + 44px);
+    background: linear-gradient(var(--ink), var(--ink)) 0 0 / 100% calc(var(--draw) * 100%) no-repeat, var(--line);
+  }
+  .ship-node::before, .ship-now::before { top: 2px; left: calc(-34px); right: auto; }
+  .ship-now { justify-items: start; text-align: left; }
+}
+
+/* ---------- 04 Next: the liquid-silver wordmark ---------- */
+.foot-mark { grid-column: 1 / -1; margin-top: clamp(56px, 10vh, 120px); }
+.silver { position: relative; line-height: 1; }
+.silver-text {
+  display: block; white-space: nowrap; font-size: calc((100vw - 2 * var(--pad)) / var(--wk, 6.6));
+  background: linear-gradient(180deg, #1e1e1e 0%, #9a9a98 22%, #3c3c3a 46%, #0e0e0e 60%, #7c7c7a 80%, #2a2a2a 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+html[data-theme="dark"] .silver-text { background-image: linear-gradient(180deg, #8a8a8a 0%, #f4f4f2 22%, #b8b8b6 46%, #6c6c6a 60%, #e2e2e0 80%, #9c9c9a 100%); }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) .silver-text { background-image: linear-gradient(180deg, #8a8a8a 0%, #f4f4f2 22%, #b8b8b6 46%, #6c6c6a 60%, #e2e2e0 80%, #9c9c9a 100%); }
+}
+.silver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
+.silver-live .silver-text { visibility: hidden; }
+.silver-live .silver-canvas { display: block; }
