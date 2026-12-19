@@ -2,7 +2,7 @@
  * TextPressure from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
  * Added with the shadcn CLI (https://reactbits.dev/r/TextPressure-TS-CSS). Changed: spaces kept as no-break spaces (inline-block letters collapse them); a minWeight prop for the resting weight; the font is optional (no third-party @import when fontUrl is empty) and the title is an h2;
- * reduced motion turns the pointer and tap effect off; the text is read from a visually hidden copy.
+ * reduced motion turns the pointer and tap effect off; the text is read from a visually hidden copy; the size is measured to fit its box (with room for pressed letters), not estimated from the letter count.
  */
 'use client';
 
@@ -258,9 +258,27 @@ const TextPressure: React.FC<TextPressureProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
+    // the text's real width at 100px: as rendered before the script runs, at rest (narrowest), and fully pressed
+    const measure = (settings: string) => {
+      const probe = document.createElement('span');
+      probe.textContent = text;
+      probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;left:0;top:0;font-size:100px;line-height:1;text-transform:uppercase;font-family:${fontFamily};font-weight:${optionsRef.current.minWeight};font-variation-settings:${settings}`;
+      container.appendChild(probe);
+      const w = probe.getBoundingClientRect().width;
+      probe.remove();
+      return w;
+    };
     const resize = () => {
       const { width: containerW, height: containerH } = container.getBoundingClientRect();
-      const nextFontSize = Math.max(chars.length ? containerW / (chars.length / 2) : minFontSize, minFontSize);
+      let nextFontSize = Math.max(chars.length ? containerW / (chars.length / 2) : minFontSize, minFontSize);
+      if (containerW > 0) {
+        // never wider than its box: room for the letters near the pointer to widen and thicken (about 40% of them)
+        const plain = measure('normal');
+        const rest = measure("'wght' " + optionsRef.current.minWeight + ", 'wdth' 5");
+        const pressed = measure("'wght' 1000, 'wdth' 205");
+        const need = Math.max(plain, rest + (pressed - rest) * 0.4);
+        if (need > 0) nextFontSize = Math.min(nextFontSize, (containerW / need) * 100 * 0.98);
+      }
       setFontSize(nextFontSize);
       setScaleY(scale && containerH > 0 ? containerH / nextFontSize : 1);
     };
@@ -268,8 +286,18 @@ const TextPressure: React.FC<TextPressureProps> = ({
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(container);
-    return () => observer.disconnect();
-  }, [chars.length, minFontSize, scale]);
+    // the web font can arrive after the first measure
+    // (and any font that finishes loading later: the box keeps its size, so the observer would not notice)
+    let alive = true;
+    document.fonts?.ready.then(() => alive && resize()).catch(() => {});
+    const onFonts = () => alive && resize();
+    document.fonts?.addEventListener?.('loadingdone', onFonts);
+    return () => {
+      alive = false;
+      observer.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', onFonts);
+    };
+  }, [chars.length, minFontSize, scale, text, fontFamily]);
 
   useEffect(() => {
     const title = titleRef.current;
@@ -420,7 +448,7 @@ const TextPressure: React.FC<TextPressureProps> = ({
       style={{
         position: 'relative',
         width: '100%',
-        height: '100%',
+        height: scale ? '100%' : undefined,
         background: 'transparent'
       }}
     >

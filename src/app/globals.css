@@ -369,7 +369,8 @@ html.live-full, html.live-full body { overflow: hidden; }
   padding: clamp(110px, 20vh, 220px) var(--pad) 76px; /* room for the agents pill */
 }
 .foot-main { display: grid; align-content: start; gap: 22px; }
-.press { width: 86%; height: clamp(80px, 13vw, 220px); margin-left: -0.04em; }
+/* its height follows the fitted text (line height 1, a little room for the glyphs), so nothing below can overlap it */
+.press { width: 86%; max-width: 100%; margin-left: -0.04em; padding: 0.04em 0; }
 .press h2 { text-align: left !important; }
 .foot-line { margin: 0; max-width: 40ch; font-size: clamp(16px, 1.4vw, 19px); color: var(--mute); }
 .foot-acts { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 8px; }
