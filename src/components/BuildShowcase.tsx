@@ -140,6 +140,8 @@ export default function BuildShowcase() {
           li.style.setProperty("--d", d.toFixed(3));
           li.style.opacity = Math.max(0, 1 - Math.abs(d) * 1.6).toFixed(3);
           li.toggleAttribute("data-on", i === project);
+          // the projects not on show are invisible: out of the tab order and the accessibility tree too
+          li.toggleAttribute("inert", i !== project);
           if (i === project) li.dataset.beat = String(beat);
         });
         if (rail) rail.style.transform = `scaleX(${inner.toFixed(4)})`;
@@ -205,6 +207,7 @@ export default function BuildShowcase() {
           li.style.removeProperty("--d");
           li.style.removeProperty("opacity");
           li.removeAttribute("data-on");
+          li.removeAttribute("inert");
           delete li.dataset.beat;
         });
         if (curtain) curtain.style.clipPath = "";

@@ -43,6 +43,7 @@ export default function HeroFacts() {
     let failsafe = 0;
     const finish = () => {
       cancelAnimationFrame(raf);
+      reduce.removeEventListener("change", onReduce);
       paint(1);
       root.classList.remove("hf-arm");
     };
@@ -76,18 +77,18 @@ export default function HeroFacts() {
       }, FAILSAFE_MS);
       check();
     };
-    // reduced motion switched on mid-visit: the final numbers at once, no count
-    const onReduce = () => {
+    // reduced motion switched on mid-visit (before or during the count): the final numbers at once
+    function onReduce() {
       if (!reduce.matches) return;
       started = true;
       stop();
       finish();
-    };
+    }
     reduce.addEventListener("change", onReduce);
     const watch = new MutationObserver(check);
     watch.observe(hero, { subtree: true, attributes: true, attributeFilter: ["class"] });
+    // the waiting ends (the count itself keeps listening for reduced motion until finish)
     function stop() {
-      reduce.removeEventListener("change", onReduce);
       watch.disconnect();
       clearTimeout(failsafe);
       window.removeEventListener("site:ready", onReady);
@@ -96,6 +97,7 @@ export default function HeroFacts() {
     else window.addEventListener("site:ready", onReady);
     return () => {
       stop();
+      reduce.removeEventListener("change", onReduce);
       cancelAnimationFrame(raf);
       root.classList.remove("hf-arm");
       paint(1);

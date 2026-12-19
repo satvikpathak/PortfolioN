@@ -115,28 +115,36 @@ async function drawBack() {
   await img.decode?.().catch(() => {});
   await document.fonts.ready;
   await pause();
-  const w = img.naturalWidth;
-  const h = Math.round((w * 2.25) / 1.6);
+  // the same size as the front, so both sides are sampled alike (the photo is scaled once, here, smoothly)
+  const k = FACE_H / H;
+  const w = Math.round(W * k);
+  const h = FACE_H;
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
   const x = c.getContext("2d");
   if (!x) return null;
-  const g = x.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#1b1b1b");
-  g.addColorStop(1, "#0a0a0a");
-  x.fillStyle = g;
+  x.fillStyle = "#121212";
   x.fillRect(0, 0, w, h);
-  const top = h - img.naturalHeight;
-  x.drawImage(img, 0, top);
+  // the photo fills the card from just under the clip slot to the bottom edge, cropped (cover) about its centre; the
+  // file is already cut to that shape with the face centred
+  const top = Math.round(h * 0.1);
+  const ph = h - top;
+  const s = Math.max(w / img.naturalWidth, ph / img.naturalHeight);
+  const dw = img.naturalWidth * s;
+  const dh = img.naturalHeight * s;
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = "high";
+  x.drawImage(img, (w - dw) / 2, top + (ph - dh) / 2, dw, dh);
   // a hairline where the photo starts, like the rule on the front
   x.fillStyle = "rgba(255,255,255,0.08)";
-  x.fillRect(0, top, w, 1);
-  const shade = x.createLinearGradient(0, h - 150, 0, h);
+  x.fillRect(0, top, w, Math.max(1, Math.round(k)));
+  const fade = Math.round(h * 0.15);
+  const shade = x.createLinearGradient(0, h - fade, 0, h);
   shade.addColorStop(0, "rgba(10,10,10,0)");
   shade.addColorStop(1, "rgba(10,10,10,0.78)");
   x.fillStyle = shade;
-  x.fillRect(0, h - 150, w, 150);
+  x.fillRect(0, h - fade, w, fade);
   const body = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim() || "sans-serif";
   x.fillStyle = "#e9e7e2";
   x.font = `500 ${Math.round(w * 0.031)}px ${body}`;

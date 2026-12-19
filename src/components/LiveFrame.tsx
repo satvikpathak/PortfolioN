@@ -35,7 +35,7 @@ function visitMode(p: Project): Mode {
  *
  * The recording is only a fallback: a site that cannot be framed from here, or one that fails to load in time. In a
  * framed card (chrome) the site takes no pointer input until "Click to try it live", so scrolling past it is never
- * trapped; Esc, a press outside or scrolling the page hands the pointer back. A refused frame still fires load (the
+ * trapped; "Done", Esc (while the page has focus), a press outside or scrolling the page hands the pointer back. A refused frame still fires load (the
  * browser shows its error page and the page cannot tell), so the card's bar always offers the recording and the site.
  */
 export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project; chrome?: boolean; dwell?: number }) {
@@ -181,6 +181,11 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
         onLoad={() => setLoaded(true)}
         style={{ width: VIEW_W, height: Math.max(1, Math.round(box.h / scale)), transform: `scale(${scale})` }}
       />
+      {play && (
+        <button type="button" className="lf-done" onClick={() => setPlay(false)}>
+          Done
+        </button>
+      )}
       {chrome && loaded && !play && (
         <button type="button" className="lf-try" onClick={() => setPlay(true)}>
           {touch ? "Tap" : "Click"} to try it live
