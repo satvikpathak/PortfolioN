@@ -92,6 +92,7 @@ export default function WorkList() {
 
   const items: FlowingMenuItem[] = projects.map((p) => ({
     text: p.title,
+    build: p.title,
     onOpen: () => {
       if (p.liveUrl) {
         liveOpener.current =

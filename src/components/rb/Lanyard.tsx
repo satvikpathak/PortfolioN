@@ -1736,6 +1736,8 @@ const Lanyard = ({
       [frontTexture, backTexture, strapTexture, grain, weave].forEach(texture => texture.dispose());
       environment.dispose();
       renderer.dispose();
+      // free the context now, so remounts (a replay) never pile up WebGL contexts
+      renderer.forceContextLoss();
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
     };
   }, []);

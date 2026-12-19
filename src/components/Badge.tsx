@@ -152,7 +152,11 @@ export default function Badge() {
       if (waiting === was) return;
       was = waiting;
       window.clearTimeout(later);
-      if (waiting) setBuilt(false);
+      if (waiting) {
+        // the HTML card is the one shown until a new scene is ready (and the new one fades in again)
+        setBuilt(false);
+        setReady(false);
+      }
       else later = window.setTimeout(() => setBuilt(true), 650);
     };
     check();

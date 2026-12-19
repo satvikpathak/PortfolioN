@@ -109,28 +109,28 @@ export default function HomePage() {
           </div>
         </header>
 
-        <section className="about" aria-label="About" data-build-section data-build="About">
-          <p className="label">About</p>
-          <LazyReveal as="p" containerClassName="about-text" baseOpacity={0.12} enableBlur={false} baseRotation={0}>
-            {about}
-          </LazyReveal>
-          <p className="stack">
+        <section className="about" aria-label="About" data-build-section>
+          <div className="about-copy" data-build="About">
+            <p className="label">About</p>
+            <LazyReveal as="p" containerClassName="about-text" baseOpacity={0.12} enableBlur={false} baseRotation={0}>
+              {about}
+            </LazyReveal>
+          </div>
+          <p className="stack" data-build="Stack">
             Day to day: {stack.slice(0, -1).join(", ")} and {stack[stack.length - 1]}.
           </p>
         </section>
 
         <section id="work" aria-label="Selected work" data-build-section>
           <SectionHead build="Work" title="Selected work" note={`${projects.length} projects, flagship first`} />
-          <div data-build="Projects">
-            <WorkList />
-          </div>
+          <WorkList />
         </section>
 
         <section id="experience" aria-label="Experience" data-build-section>
           <SectionHead build="Experience" title="Experience" note="Where I have worked" />
-          <ol className="list" data-build="Roles">
+          <ol className="list">
             {experience.map((x) => (
-              <li key={x.title} className="row plain">
+              <li key={x.title} className="row plain" data-build={x.title}>
                 <h3 className="cap">{x.title}</h3>
                 <span className="row-kind">{x.role}</span>
                 <span className="row-year">{x.period}</span>
@@ -141,9 +141,9 @@ export default function HomePage() {
 
         <section aria-label="Certificates" data-build-section>
           <SectionHead build="Certificates" title="Certificates" />
-          <ol className="list" data-build="Certificate list">
+          <ol className="list">
             {certificates.map((c) => (
-              <li key={c.title} className="row plain" data-hot>
+              <li key={c.title} className="row plain" data-hot data-build={c.title}>
                 <h3 className="cap">
                   <a href={c.href} target="_blank" rel="noopener noreferrer" className="row-link">
                     {c.title}
@@ -157,13 +157,13 @@ export default function HomePage() {
         </section>
 
         <footer id="contact" className="foot" data-build-section>
-          <div className="foot-main" data-build="Contact">
+          <div className="foot-main">
             <p className="label">Contact</p>
-            <div className="press">
+            <div className="press" data-build="Write to me">
               <TextPressure text="Write to me." fontFamily="var(--font-display)" fontUrl="" textColor="var(--ink)" minFontSize={44} flex={false} italic={false} minWeight={720} radius={0.35} />
             </div>
-            <p className="foot-line">{contactLine}</p>
-            <div className="foot-acts">
+            <p className="foot-line" data-build="Contact line">{contactLine}</p>
+            <div className="foot-acts" data-build="Email and resume">
               <Magnet padding={60} magnetStrength={4}>
                 <a className="pill pill-big" href={`mailto:${person.email}`}>
                   {person.email}
@@ -176,7 +176,7 @@ export default function HomePage() {
               </Magnet>
             </div>
           </div>
-          <div className="foot-row">
+          <div className="foot-row" data-build="Links">
             <span>{person.name}</span>
             <span className="links">
               {socials.map((s) => (
