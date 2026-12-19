@@ -204,6 +204,30 @@ export const NARRATIVE = {
     { n: "03", key: "ship", name: "Ship" },
     { n: "04", key: "next", name: "Next" },
   ],
+  /**
+   * Chapter 01, in the hero: the real numbers, counted in once the hero is built. Crimefloor's come from its launch
+   * logs (the same figures as crimefloorStat); Northstar's are its five agents and the two networks its README
+   * describes as trained from scratch.
+   */
+  idea: {
+    label: "In numbers",
+    facts: [
+      {
+        project: "Crimefloor",
+        items: [
+          { to: 10, suffix: "K+", label: "impressions" },
+          { to: 3500, suffix: "+", label: "page views" },
+        ],
+      },
+      {
+        project: "Northstar",
+        items: [
+          { to: 5, suffix: "", label: "AI agents" },
+          { to: 2, suffix: "", label: "neural networks trained from scratch" },
+        ],
+      },
+    ],
+  },
   /** Chapter 02: the title, the note, and three beats per headline project (a real number where one exists). */
   build: {
     title: "Selected work",
