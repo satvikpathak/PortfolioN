@@ -14,6 +14,7 @@ import Chapters from "@/components/Chapters";
 import SmoothScroll from "@/components/SmoothScroll";
 import ShipLine from "@/components/ShipLine";
 import SilverMark from "@/components/SilverMark";
+import HeroFacts from "@/components/HeroFacts";
 import { NARRATIVE, about, certificates, contactLine, headline, headlinePhone, heroMeta, person, socials, stack } from "@/data/site";
 
 /** A chapter's number and name, over its title: "02 ── Build". */
@@ -96,7 +97,7 @@ export default function HomePage() {
         </nav>
 
         <header className="hero" id="top" data-build-section data-chapter="1">
-          {/* one composed screen: the headline, sized to fit both the width and the height, then the facts and a scroll cue */}
+          {/* one composed screen: the headline, sized to fit both the width and the height, then the numbers, the facts and a scroll cue */}
           <h1 id="hero-h" className="cap" tabIndex={-1} aria-label={headline.join(" ")}>
             {headline.map((line, i) => (
               <span className="ln ln-d" key={line} aria-hidden="true" data-build={`Line ${i + 1}`}>
@@ -127,6 +128,8 @@ export default function HomePage() {
               <i aria-hidden="true" />
             </a>
           </div>
+          {/* the real numbers, counted in when the hero is built (last in the source so the swarm builds it last) */}
+          <HeroFacts />
         </header>
 
         <section className="about" aria-label="About" data-build-section>
