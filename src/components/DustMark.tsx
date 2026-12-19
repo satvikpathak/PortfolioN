@@ -26,6 +26,7 @@ export default function DustMark({ text }: { text: string }) {
     if (reduce.matches || html.getAttribute("data-intro") === "skip") return;
 
     let alive = true;
+    let refused = false; // reduced motion was switched on: the plain wordmark for the rest of the visit
     let engine: import("@/lib/dust/engine").DustEngine | null = null;
     const cleanups: (() => void)[] = [];
 
@@ -54,7 +55,7 @@ export default function DustMark({ text }: { text: string }) {
       await (document.fonts?.ready ?? Promise.resolve());
       const { createDustEngine } = await import("@/lib/dust/engine");
       // (reduced motion may have been switched on while the fonts or the engine loaded)
-      if (!alive || reduce.matches) return;
+      if (!alive || refused || reduce.matches) return;
       place();
       try {
         engine = createDustEngine({ canvas, wordmark: word, intro: true, onLost: off });
@@ -105,7 +106,11 @@ export default function DustMark({ text }: { text: string }) {
     boot().catch(off);
 
     // reduced motion switched on mid-visit: the plain wordmark from then on
-    const onReduce = () => reduce.matches && off();
+    const onReduce = () => {
+      if (!reduce.matches) return;
+      refused = true;
+      off();
+    };
     reduce.addEventListener("change", onReduce);
     return () => {
       alive = false;
