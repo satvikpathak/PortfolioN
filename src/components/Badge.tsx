@@ -102,7 +102,46 @@ async function drawFace(ring: "orange" | "silver") {
   x.textAlign = "left";
   x.fillText("SP", 48, 836);
   x.textAlign = "right";
-  x.fillText("Products people play", W - 48, 836);
+  x.fillText(badge.tagline, W - 48, 836);
+  return c;
+}
+
+/**
+ * Draws the back of the card: the photo at its own size (712 x 800, never upscaled) under a plain band that holds the
+ * clip slot, in a canvas with the card's proportions (1.6 : 2.25), and a thin caption over a soft shade at the bottom.
+ */
+async function drawBack() {
+  const img = await loadImage(badge.back);
+  await img.decode?.().catch(() => {});
+  await document.fonts.ready;
+  await pause();
+  const w = img.naturalWidth;
+  const h = Math.round((w * 2.25) / 1.6);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const x = c.getContext("2d");
+  if (!x) return null;
+  const g = x.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "#1b1b1b");
+  g.addColorStop(1, "#0a0a0a");
+  x.fillStyle = g;
+  x.fillRect(0, 0, w, h);
+  const top = h - img.naturalHeight;
+  x.drawImage(img, 0, top);
+  // a hairline where the photo starts, like the rule on the front
+  x.fillStyle = "rgba(255,255,255,0.08)";
+  x.fillRect(0, top, w, 1);
+  const shade = x.createLinearGradient(0, h - 150, 0, h);
+  shade.addColorStop(0, "rgba(10,10,10,0)");
+  shade.addColorStop(1, "rgba(10,10,10,0.78)");
+  x.fillStyle = shade;
+  x.fillRect(0, h - 150, w, 150);
+  const body = getComputedStyle(document.documentElement).getPropertyValue("--font-body").trim() || "sans-serif";
+  x.fillStyle = "#e9e7e2";
+  x.font = `500 ${Math.round(w * 0.031)}px ${body}`;
+  x.textAlign = "center";
+  x.fillText(badge.backCaption.toUpperCase(), w / 2, h - Math.round(w * 0.06));
   return c;
 }
 
@@ -119,6 +158,7 @@ export default function Badge() {
   const theme = useTheme();
   const cardRef = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState<HTMLCanvasElement | null>(null);
+  const [back, setBack] = useState<HTMLCanvasElement | null>(null);
   const [Lanyard, setLanyard] = useState<ComponentType<LanyardProps> | null>(null);
   const [ready, setReady] = useState(false);
   const [phone, setPhone] = useState(false);
@@ -180,10 +220,12 @@ export default function Badge() {
     let alive = true;
     const load = () => {
       setPhone(window.matchMedia("(max-width: 760px)").matches);
-      Promise.all([drawFace(badge.ring), import("./rb/Lanyard")])
-        .then(([canvas, mod]) => {
+      Promise.all([drawFace(badge.ring), import("./rb/Lanyard"), drawBack().catch(() => null)])
+        .then(([canvas, mod, backCanvas]) => {
           if (!alive || !canvas) return;
           setFace(canvas);
+          // no photo (it failed to load): the front on both sides, as before
+          setBack(backCanvas);
           setLanyard(() => mod.default);
         })
         .catch(() => {});
@@ -212,7 +254,12 @@ export default function Badge() {
   const watch = useCallback(() => ref.current, []);
 
   return (
-    <div ref={ref} className={`badge badge-${badge.ring}${ready ? " badge-3d" : ""}`} aria-hidden="true">
+    <div
+      ref={ref}
+      className={`badge badge-${badge.ring}${ready ? " badge-3d" : ""}`}
+      role="img"
+      aria-label={`ID badge: ${person.name}, ${person.role}. ${badge.backAlt}.`}
+    >
       <div ref={cardRef} className="badge-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={badge.image} alt="" width={182} height={182} loading="lazy" decoding="async" />
@@ -220,13 +267,13 @@ export default function Badge() {
         <i>{person.role.replace("/", " / ")}</i>
         <small>
           <span>SP</span>
-          <span>Products people play</span>
+          <span>{badge.tagline}</span>
         </small>
       </div>
       {face && Lanyard && after && built && (
         <Lanyard
           frontImage={face}
-          backImage={face}
+          backImage={back ?? face}
           cardColor="#0d0d0d"
           finish="glossy"
           metal="silver"

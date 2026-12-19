@@ -7,11 +7,6 @@ export const person = {
   resume: "/resume.pdf",
 };
 
-/** Hero headline, one entry per line (each line reveals on its own). Four lines so it fills the screen on desktops. */
-export const headline = ["Products people", "play, built end", "to end by Satvik", "Pathak, SDE/FDE."];
-
-/** The same headline broken for narrow phones. */
-export const headlinePhone = ["Products", "people play,", "built end to", "end by Satvik", "Pathak, SDE/FDE."];
 
 /** Three short facts above the headline. */
 export const heroMeta = [
@@ -27,10 +22,17 @@ export const contactLine = "New product, an agent that has to work in production
  * The lanyard badge. `image` is any square picture (swap it for a photo later); the card face is drawn from it.
  * `ring`: "orange" keeps the picture's colours, "silver" desaturates it to match the page.
  */
-export const badge: { image: string; ring: "orange" | "silver" } = { image: "/icon.jpg", ring: "silver" };
+export const badge: { image: string; ring: "orange" | "silver"; tagline: string; back: string; backCaption: string; backAlt: string } = {
+  image: "/icon.jpg",
+  ring: "silver",
+  /** The small line at the bottom right of the front. */
+  tagline: "Full-stack AI engineer",
+  /** The back of the card: a photo (712 x 800, drawn at its own size under a plain band that holds the clip). */
+  back: "/badge-back.webp",
+  backCaption: "Satvik Pathak · SDE/FDE",
+  backAlt: "The back of the badge: a photo of Satvik Pathak",
+};
 
-/** The thin row of words across the middle of the intro. */
-export const introWords = ["Satvik Pathak", "Engineer", "Agents", "Games", "Products", "2026"];
 
 export const about =
   "I build full products end to end, from the interface people touch to the models and agents running underneath.";
@@ -82,11 +84,14 @@ export const projects: Project[] = [
       "Murder mysteries, heists and cons solved on a noir 3D evidence floor: read statements, receipts and texts, pin what matters, name the culprit.",
     tags: ["Next.js 16", "three.js WebGPU", "PostgreSQL", "Drizzle", "Better Auth", "Stripe"],
     liveUrl: "https://crimefloor.com/",
-    image: "/projects/crimefloor.jpg",
-    thumb: "/projects/thumbs/crimefloor.webp",
-    video: "/projects/crimefloor.mp4",
-    walkthrough: "/projects/crimefloor-walkthrough.mp4",
-    frame: false,
+    image: "/projects/crimefloor-landing.jpg",
+    thumb: "/projects/thumbs/crimefloor-landing.webp",
+    video: "/projects/crimefloor-entry.mp4",
+    walkthrough: "/projects/crimefloor-entry-walkthrough.mp4",
+    // Crimefloor allows only this site's production address as a frame ancestor (its landing page; the account and
+    // checkout pages are never framed): previews show the walkthrough
+    frame: true,
+    frameFrom: "https://portfolio-n-lilac.vercel.app",
     flagship: true,
     year: "2026",
   },
@@ -98,10 +103,10 @@ export const projects: Project[] = [
     tags: ["Next.js", "FastAPI", "Claude API", "PyTorch", "RAG", "Cloudflare Workers"],
     liveUrl: "https://northstar-edge.northstar-app.workers.dev/",
     codeUrl: "https://github.com/satvikpathak/Northstar",
-    image: "/projects/northstar.jpg",
-    thumb: "/projects/thumbs/northstar.webp",
-    video: "/projects/northstar.mp4",
-    walkthrough: "/projects/northstar-walkthrough.mp4",
+    image: "/projects/northstar-landing.jpg",
+    thumb: "/projects/thumbs/northstar-landing.webp",
+    video: "/projects/northstar-entry.mp4",
+    walkthrough: "/projects/northstar-entry-walkthrough.mp4",
     // Northstar allows only this site's production address as a frame ancestor: previews show the walkthrough
     frame: true,
     frameFrom: "https://portfolio-n-lilac.vercel.app",
@@ -113,8 +118,8 @@ export const projects: Project[] = [
     summary: "GenAI career platform: readiness audits, weekly execution sprints and portfolio blueprints.",
     tags: ["Next.js", "TypeScript", "AWS S3"],
     liveUrl: "https://careeros-smoky.vercel.app/",
-    image: "/projects/career.png",
-    thumb: "/projects/thumbs/career.webp",
+    image: "/projects/career-landing.jpg",
+    thumb: "/projects/thumbs/career-landing.webp",
     frame: true,
     year: "2026",
   },
@@ -126,10 +131,10 @@ export const projects: Project[] = [
     tags: ["PyTorch", "TransformerLens", "Qwen2.5-Coder", "PCA", "Pyodide"],
     liveUrl: "https://satvikpathak.github.io/Latent-Immune-System/",
     codeUrl: "https://github.com/satvikpathak/Latent-Immune-System",
-    image: "/projects/latent-immune-system.jpg",
-    thumb: "/projects/thumbs/latent-immune-system.webp",
-    video: "/projects/latent-immune-system.mp4",
-    walkthrough: "/projects/latent-immune-system-walkthrough.mp4",
+    image: "/projects/latent-immune-system-landing.jpg",
+    thumb: "/projects/thumbs/latent-immune-system-landing.webp",
+    video: "/projects/latent-immune-system-entry.mp4",
+    walkthrough: "/projects/latent-immune-system-entry-walkthrough.mp4",
     frame: true,
     year: "2026",
   },
@@ -139,8 +144,8 @@ export const projects: Project[] = [
     summary: "Crypto dashboard and portfolio manager.",
     tags: ["Next.js", "TypeScript", "Tailwind CSS"],
     liveUrl: "https://cryptex-qcef09hxg-satvik-pathaks-projects.vercel.app/",
-    image: "/projects/cryptex.png",
-    thumb: "/projects/thumbs/cryptex.webp",
+    image: "/projects/cryptex-landing.jpg",
+    thumb: "/projects/thumbs/cryptex-landing.webp",
     frame: true,
     year: "2025",
   },
@@ -150,8 +155,8 @@ export const projects: Project[] = [
     summary: "E-commerce admin dashboard with realtime updates over Pusher and SWR data fetching.",
     tags: ["Next.js", "TypeScript", "Pusher", "SWR"],
     liveUrl: "https://dashboard-ecom-uhuu.vercel.app/login",
-    image: "/projects/dashboard.png",
-    thumb: "/projects/thumbs/dashboard.webp",
+    image: "/projects/dashboard-landing.jpg",
+    thumb: "/projects/thumbs/dashboard-landing.webp",
     frame: true,
     signIn: true,
     year: "2025",
@@ -162,8 +167,8 @@ export const projects: Project[] = [
     summary: "Talent sharing and hackathon finder for a student club.",
     tags: ["React", "Node.js", "MongoDB", "Tailwind CSS"],
     liveUrl: "https://hackathon-club-frontend.vercel.app/",
-    image: "/projects/hack.png",
-    thumb: "/projects/thumbs/hack.webp",
+    image: "/projects/hack-landing.jpg",
+    thumb: "/projects/thumbs/hack-landing.webp",
     frame: true,
     year: "2024",
   },
@@ -173,8 +178,8 @@ export const projects: Project[] = [
     summary: "Gmail helper with smart replies and inbox organisation.",
     tags: ["Next.js", "TypeScript", "Gemini AI", "Gmail API"],
     liveUrl: "https://email-assistant-roan.vercel.app/",
-    image: "/projects/email.png",
-    thumb: "/projects/thumbs/email.webp",
+    image: "/projects/email-landing.jpg",
+    thumb: "/projects/thumbs/email-landing.webp",
     frame: true,
     signIn: true,
     year: "2025",
@@ -197,6 +202,13 @@ export const certificates = [
  * never in the layout code.
  */
 export const NARRATIVE = {
+  /** The hero headline, one entry per line (each line is built and revealed on its own); the same four lines on phones. */
+  hero: {
+    headline: ["Satvik Pathak,", "full-stack AI", "engineer.", "SDE/FDE."],
+    headlinePhone: ["Satvik Pathak,", "full-stack AI", "engineer.", "SDE/FDE."],
+  },
+  /** The thin row of words across the middle of the intro, the name in the middle. */
+  intro: { words: ["Full-stack", "AI engineer", "Satvik Pathak", "GenAI", "Agents"] },
   chapters: [
     { n: "00", key: "spark", name: "Spark" },
     { n: "01", key: "idea", name: "Idea" },
@@ -265,3 +277,8 @@ export const NARRATIVE = {
   /** Chapter 04. */
   next: { title: "Write to me.", wordmark: person.name },
 };
+
+/** The hero headline and the intro words, as the components read them (the copy lives in NARRATIVE). */
+export const headline = NARRATIVE.hero.headline;
+export const headlinePhone = NARRATIVE.hero.headlinePhone;
+export const introWords = NARRATIVE.intro.words;

@@ -5,6 +5,9 @@
   html.bp [data-build].bp-wait > * { opacity: 1 !important; }
   html.bp [data-build].bp-wait { background: none !important; outline: none !important; }
   .swarm, .swarm-pill { display: none !important; }
+  /* the hero numbers print as their final values, even mid-count */
+  .hf-arm .hf-fin { visibility: visible !important; }
+  .hf-arm .hf-run { visibility: hidden !important; }
 }
 
 :root {
@@ -82,10 +85,14 @@ html[data-intro="show"] #intro {
 #intro.still .intro-gl { display: none; }
 .intro-strip {
   position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); margin: 0;
-  display: flex; justify-content: space-between; padding: 0 1.1vw; pointer-events: none;
+  /* five equal columns: the name in the middle one sits exactly in the centre, two words either side */
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding: 0 1.1vw; pointer-events: none;
   font: 400 clamp(9px, 0.95vw, 14px) / 1 var(--font-body); letter-spacing: -0.01em; text-transform: uppercase;
   color: #e9e9e9; mix-blend-mode: difference;
 }
+.intro-strip span { white-space: nowrap; text-align: center; }
+.intro-strip span:first-child { text-align: left; }
+.intro-strip span:last-child { text-align: right; }
 .intro-enter {
   position: absolute; left: 50%; bottom: 7vh; transform: translateX(-50%); padding: 10px 18px;
   background: none; border: 0; color: #ececec; mix-blend-mode: difference; opacity: 0;
@@ -108,9 +115,13 @@ html[data-intro="show"] #intro {
 @media (orientation: portrait) { .intro-still { background-image: url("/intro-still-p.webp"); } }
 /* phones: the six words as two lines of three, inside the margins */
 @media (max-width: 600px) {
-  .intro-strip { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 12px; padding: 0 var(--pad); font-size: 11px; }
-  .intro-strip span:nth-child(3n + 2) { text-align: center; }
-  .intro-strip span:nth-child(3n) { text-align: right; }
+  /* phones: the name alone on the middle row, two words above and below it, left and right */
+  .intro-strip { grid-template-columns: 1fr 1fr; row-gap: 12px; padding: 0 var(--pad); font-size: 11px; }
+  .intro-strip span:nth-child(1) { grid-area: 1 / 1; text-align: left; }
+  .intro-strip span:nth-child(2) { grid-area: 1 / 2; text-align: right; }
+  .intro-strip span:nth-child(3) { grid-area: 2 / 1 / 3 / 3; text-align: center; }
+  .intro-strip span:nth-child(4) { grid-area: 3 / 1; text-align: left; }
+  .intro-strip span:nth-child(5) { grid-area: 3 / 2; text-align: right; }
 }
 
 /* ---------- cursor: the visitor is the lead agent ---------- */
@@ -173,7 +184,8 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
   --nav-h: 60px;
   --hero-pt: clamp(12px, 3svh, 40px);
   /* the card's width: the headline keeps clear of it, nothing else is reserved */
-  --card-w: clamp(240px, 18vw, 300px);
+  /* (never taller than a short screen leaves room for) */
+  --card-w: min(clamp(240px, 18vw, 300px), calc((100svh - 150px) / 1.45));
   --col-gap: clamp(16px, 2.4vw, 40px);
   /* room kept for the facts row, the gaps and the padding: the headline gets the rest of the height */
   /* (plus the numbers row) */
@@ -188,8 +200,8 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
 .hero h1 {
   grid-column: 1; grid-row: 1; align-self: start; margin: 0; white-space: nowrap; position: relative; z-index: 1;
   /* as wide as the longest line allows, and never taller than the screen leaves for it */
-  font-size: min(calc((100vw - 2 * var(--pad) - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 7.85)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
-  font-size: min(calc((100cqw - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 7.85)), max(28px, calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94))));
+  font-size: min(calc((100vw - 2 * var(--pad) - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 6.65)), calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94)));
+  font-size: min(calc((100cqw - var(--card-w) * 1.15 - var(--col-gap)) / var(--hk, 6.65)), max(28px, calc((100svh - var(--nav-h) - var(--reserve)) / (var(--lines) * 0.94))));
 }
 .hero-foot {
   grid-column: 1 / -1; grid-row: 3; position: relative; z-index: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(12px, 1.6vw, 24px); align-items: end;
@@ -219,7 +231,7 @@ html[data-theme="dark"] .tt .tt-sun { display: block; }
 .hf-run { position: absolute; left: 0; top: 0; white-space: nowrap; visibility: hidden; }
 .hf-arm .hf-fin { visibility: hidden; }
 .hf-arm .hf-run { visibility: visible; }
-.hf-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.hf-sr, .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hf-l { min-width: 0; max-width: 18ch; font-size: clamp(13px, 0.95vw, 16px); line-height: 1.25; }
 /* a short screen: the card hangs down past the numbers row, so the numbers keep to the headline's width */
 @media (min-width: 761px) and (max-height: 640px) {
@@ -378,7 +390,8 @@ html.live-full, html.live-full body { overflow: hidden; }
 .badge .lanyard { position: absolute; inset: -60px 0 0; height: auto; }
 /* in the hero: the canvas runs from the top of the screen (behind the nav) down to the facts row */
 .hero-badge {
-  position: absolute; z-index: 2; top: calc(-1 * var(--nav-h)); right: var(--pad);
+  /* in from the edge by more than the page margin: the card and its swing stay inside the screen with room to spare */
+  position: absolute; z-index: 2; top: calc(-1 * var(--nav-h)); right: calc(var(--pad) + 28px);
   width: var(--card-w); height: calc(var(--card-w) * 1.41 + var(--nav-h) + var(--hero-pt) + 9svh);
 }
 .hero .badge { position: absolute; inset: 0; min-height: 0; padding-top: calc(var(--nav-h) + var(--hero-pt) + 4svh); }
@@ -459,7 +472,7 @@ html[data-intro="show"] .swarm-pill { display: none; }
   .nav-l i { display: none; }
   .hero {
     /* on a phone the card hangs in a short band above the headline, at the right */
-    --nav-h: 52px; --lines: 5; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(142px, 21.6svh, 180px);
+    --nav-h: 52px; --lines: 4; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(142px, 21.6svh, 180px);
     --reserve: calc(clamp(250px, 40svh, 340px) + var(--badge-h));
     grid-template-rows: minmax(var(--badge-h), auto) auto 1fr auto; row-gap: 0;
   }
@@ -487,7 +500,7 @@ html[data-intro="show"] .swarm-pill { display: none; }
   .hero-meta dt { margin-bottom: 4px; }
   .hero-meta dd { font-size: 15px; }
   .hero-cue { display: none; }
-  .hero h1 { --hk: 7.55; }
+  .hero h1 { --hk: 6.65; }
   .ln-d { display: none; }
   .ln-m { display: block; }
   .ln:nth-child(n) > span { transition-delay: 0s; }
@@ -638,18 +651,16 @@ html[data-theme="dark"] .silver-text { background-image: linear-gradient(180deg,
 .bs-b dt { font: 600 11px var(--font-body); text-transform: uppercase; letter-spacing: 0.08em; }
 .bs-b dd { margin: 0; font-size: 16px; line-height: 1.45; max-width: 46ch; }
 .bs-b2 dd { font: 850 clamp(22px, 2.2vw, 34px) / 1.05 var(--font-display), sans-serif; font-stretch: 72%; text-transform: uppercase; letter-spacing: 0.005em; }
-.bs-media { position: relative; margin: 0; aspect-ratio: 16 / 10; overflow: hidden; border: 1px solid var(--ink); border-radius: 10px; background: rgb(var(--ink-rgb) / 0.06); }
-.bs-media img, .bs-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.bs-media video { display: none; }
+.bs-media { position: relative; margin: 0; aspect-ratio: 16 / 10.6; overflow: hidden; border: 1px solid var(--ink); border-radius: 10px; background: rgb(var(--ink-rgb) / 0.06); }
 @media (max-width: 899px) {
   .bs-p { grid-template-columns: 1fr; gap: 22px; }
   .bs-media { order: -1; }
   .bs-b { grid-template-columns: 1fr; gap: 6px; }
 }
 
-/* pinned (a desktop with motion allowed): the page holds still while the scroll tells the story. Laid out by CSS from
+/* pinned (motion allowed, any screen): the page holds still while the scroll tells the story. Laid out by CSS from
    the first paint (html.js is set by the head script), so nothing moves when the script takes over */
-@media (min-width: 900px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
 html.js .bs { height: calc(var(--steps, 12) * 52vh + 100vh); border-top: 0; }
 html.js .bs .bs-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; color: var(--paper); }
 html.js .bs .bs-ink { display: block; position: absolute; inset: 0; background: var(--ink); clip-path: inset(100% 0 0 0); will-change: clip-path; }
@@ -678,14 +689,61 @@ html.js .bs .bs-p[data-beat="1"] .bs-media, html.js .bs .bs-p[data-beat="2"] .bs
   transform: none; opacity: 1; filter: none; border-color: rgb(var(--paper-rgb) / 0.55);
   box-shadow: 0 40px 120px -40px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(var(--paper-rgb) / 0.08);
 }
-html.js .bs .bs-media video { display: block; }
-html.js .bs .bs-media:has(video) img { display: none; }
 html.js .bs .bs-rail {
   display: block; position: absolute; left: var(--pad); width: calc(41.6% - var(--pad)); top: 84px; height: 1px; margin: 0;
   background: rgb(var(--paper-rgb) / 0.2); opacity: clamp(0, calc((var(--open, 0) - 0.75) * 4), 1);
 }
 html.js .bs .bs-rail i { position: absolute; inset: 0; background: var(--paper); transform-origin: 0 50%; transform: scaleX(0); }
+/* phones: one column under the nav. The stage is as tall as the large viewport (the URL bar coming and going never
+   resizes it) and the story keeps to the small one, so nothing sits under the bar; the beats show one at a time */
+@media (max-width: 899px) {
+  html.js .bs { height: calc(var(--steps, 12) * 46svh + 100lvh); }
+  html.js .bs .bs-stage { height: 100lvh; }
+  html.js .bs .bs-glyph { display: none; }
+  html.js .bs .bs-rail { left: var(--pad); width: calc(100% - 2 * var(--pad)); top: 62px; }
+  html.js .bs .bs-p {
+    inset: 0 0 auto; height: 100svh; display: flex; flex-direction: column; justify-content: flex-start; gap: 16px;
+    padding: 80px var(--pad) 18px; transform: translate3d(0, calc(var(--d, 0) * 9svh), 0) scale(calc(1 - var(--d, 0) * 0.05));
+  }
+  html.js .bs .bs-media { order: -1; flex: none; width: 100%; transform: scale(0.86); opacity: 0.6; }
+  html.js .bs .bs-copy { min-height: 0; }
+  html.js .bs .bs-n { margin-bottom: 8px; }
+  html.js .bs .bs-t { font-size: clamp(34px, 10.5vw, 56px); margin-bottom: 14px; }
+  html.js .bs .bs-beats { display: grid; gap: 0; }
+  html.js .bs .bs-b { grid-area: 1 / 1; padding-top: 10px; opacity: 0; transform: translate3d(0, 8px, 0); }
+  html.js .bs .bs-p[data-beat="0"] .bs-b0, html.js .bs .bs-p[data-beat="1"] .bs-b1, html.js .bs .bs-p[data-beat="2"] .bs-b2 { opacity: 1; transform: none; }
+  html.js .bs .bs-p[data-beat="1"] .bs-b0, html.js .bs .bs-p[data-beat="2"] .bs-b0, html.js .bs .bs-p[data-beat="2"] .bs-b1 { opacity: 0; }
+  html.js .bs .bs-b dd { font-size: 15px; }
+  html.js .bs .bs-b2 dd { font-size: clamp(20px, 6vw, 28px); }
 }
+}
+
+/* a project shown live (LiveFrame): the site at a desktop width scaled into the box, over its landing still */
+.lf { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: inherit; background: #0d0d0d; }
+.bs-media .lf { position: absolute; inset: 0; }
+.lf-bar {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; background: #161616; color: #bdbab4;
+  font: 500 11px var(--font-body); letter-spacing: 0.01em;
+}
+.lf-dots { display: flex; gap: 5px; }
+.lf-dots i { width: 8px; height: 8px; border-radius: 50%; background: #3a3a3a; }
+.lf-url { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; padding: 3px 10px; border-radius: 6px; background: #0d0d0d; }
+.lf-open, .lf-rec { color: #e9e7e2 !important; text-decoration: none; white-space: nowrap; font: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.lf-rec { color: #9a978f !important; }
+.lf-open:hover, .lf-open:focus-visible, .lf-rec:hover, .lf-rec:focus-visible { text-decoration: underline; }
+.lf-view { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.lf-poster, .lf-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; display: block; }
+.lf-live { position: absolute; inset: 0; }
+.lf-view iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: 0 0; opacity: 0; transition: opacity 0.6s; pointer-events: none; background: transparent; }
+.lf-loaded iframe { opacity: 1; }
+.lf-play iframe { pointer-events: auto; }
+.lf-try {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 9px 16px; border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 999px; background: rgb(13 13 13 / 0.78); color: #f3f2ef; font: 600 12px var(--font-body); letter-spacing: 0.02em;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: pointer; white-space: nowrap;
+}
+.lf-try:hover, .lf-try:focus-visible { background: #f3f2ef; color: #0b0b0b; }
+.flowing-menu__image .lf { background: transparent; }
 
 /* the walkthrough dialog holds the page still behind it (a wheel over it no longer scrolls the page), and the
    scrollbar keeps its gutter so nothing shifts when it opens */

@@ -113,7 +113,7 @@ async function run(base) {
   // On Vercel the platform's image optimizer answers /_next/image before vercel.json and ignores images.unoptimized:
   // that is a Vercel project setting, not something this repo controls, so on a deployed site these only WARN.
   const remote = !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(base);
-  const imagePaths = ["/icon.jpg", "/projects/thumbs/crimefloor.webp"].map((src) => `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
+  const imagePaths = ["/icon.jpg", "/projects/thumbs/crimefloor-landing.webp"].map((src) => `/_next/image?url=${encodeURIComponent(src)}&w=640&q=75`);
   for (const p of [...imagePaths, "/_next/image/x"]) {
     const img = await get(base, p);
     const transformed = img.status === 200 && /^image\//.test(img.headers.get("content-type") || "");

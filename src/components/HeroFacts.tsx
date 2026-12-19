@@ -25,7 +25,8 @@ export default function HeroFacts() {
     if (!root || !hero) return;
     const html = document.documentElement;
     // the same rule as the swarm: only a first visit that shows the intro, and never with reduced motion
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || html.getAttribute("data-intro") !== "show") return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduce.matches || html.getAttribute("data-intro") !== "show") return;
     const items = [...root.querySelectorAll<HTMLElement>(".hf")].map((el) => ({
       run: el.querySelector<HTMLElement>(".hf-run")!,
       to: Number(el.dataset.to),
@@ -75,9 +76,18 @@ export default function HeroFacts() {
       }, FAILSAFE_MS);
       check();
     };
+    // reduced motion switched on mid-visit: the final numbers at once, no count
+    const onReduce = () => {
+      if (!reduce.matches) return;
+      started = true;
+      stop();
+      finish();
+    };
+    reduce.addEventListener("change", onReduce);
     const watch = new MutationObserver(check);
     watch.observe(hero, { subtree: true, attributes: true, attributeFilter: ["class"] });
     function stop() {
+      reduce.removeEventListener("change", onReduce);
       watch.disconnect();
       clearTimeout(failsafe);
       window.removeEventListener("site:ready", onReady);
