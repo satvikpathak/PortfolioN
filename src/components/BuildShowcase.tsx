@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import LiveFrame from "@/components/LiveFrame";
 import { NARRATIVE, projects } from "@/data/site";
 
 const BEATS = ["Problem", "What I built", "Result"] as const;
@@ -10,14 +11,16 @@ const shown = projects.filter((p) => NARRATIVE.build.beats[p.title]);
  * Chapter 02, Build. The headline projects told in three beats each: the problem, what I built, the result (a real
  * number where one exists, a real fact otherwise; NARRATIVE.build.beats).
  *
- * In the HTML it is a plain list, each project with its three beats and its still: that is what phones, reduced
- * motion, no-JS readers and crawlers get. On a desktop with motion allowed the script pins it: the page holds still
+ * In the HTML it is a plain list, each project with its three beats and its still: that is what reduced motion, no-JS
+ * readers and crawlers get. With motion allowed the script pins it: the page holds still
  * while scrolling drives the story. Paper turns to ink as the chapter opens, each project comes forward out of the
  * dark, its picture grows into a framed card and its clip plays on "What I built", a field of dots draws its initial,
- * and the result lands; then it falls back and the next comes forward. Ink turns back to paper at the end.
+ * and the result lands; then it falls back and the next comes forward. Ink turns back to paper at the end. Phones get the
+ * same pinned story in one column (the card on top, the beats one at a time below it).
  *
- * Only transform, opacity and clip-path animate, from one rAF-throttled scroll handler that runs while the chapter is
- * on screen; one clip plays at a time and loads only when its project is next in line.
+ * The card is the live site (LiveFrame): it is mounted when its project reaches "What I built" and removed when the
+ * project leaves, so at most one live site runs, and never one that is off screen. Only transform, opacity and
+ * clip-path animate, from one rAF-throttled scroll handler that runs while the chapter is on screen.
  */
 export default function BuildShowcase() {
   const ref = useRef<HTMLElement>(null);
@@ -25,14 +28,11 @@ export default function BuildShowcase() {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
-    // the same media query as the pinned CSS
-    const wide = window.matchMedia("(min-width: 900px) and (pointer: fine)");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let stop = () => {};
 
     const run = () => {
       const items = [...root.querySelectorAll<HTMLElement>(".bs-p")];
-      const videos = items.map((li) => li.querySelector<HTMLVideoElement>("video"));
       const glyph = root.querySelector<HTMLCanvasElement>(".bs-glyph");
       const curtain = root.querySelector<HTMLElement>(".bs-ink");
       const rail = root.querySelector<HTMLElement>(".bs-rail i");
@@ -104,15 +104,12 @@ export default function BuildShowcase() {
 
       let raf = 0;
       let on = false;
-      let playing = -1;
-      const play = (k: number) => {
-        if (k === playing) return;
-        if (playing >= 0) videos[playing]?.pause();
-        playing = k;
-        const v = k >= 0 ? videos[k] : null;
-        if (!v) return;
-        if (!v.src && v.dataset.src) v.src = v.dataset.src;
-        v.play().catch(() => {});
+      // the project whose live site may run (its card is mounted by LiveFrame while its item carries data-live)
+      let liveAt = -1;
+      const setLive = (k: number) => {
+        if (k === liveAt) return;
+        liveAt = k;
+        items.forEach((li, i) => li.toggleAttribute("data-live", i === k));
       };
       const update = () => {
         raf = 0;
@@ -143,18 +140,16 @@ export default function BuildShowcase() {
           li.style.setProperty("--d", d.toFixed(3));
           li.style.opacity = Math.max(0, 1 - Math.abs(d) * 1.6).toFixed(3);
           li.toggleAttribute("data-on", i === project);
+          // the projects not on show are invisible: out of the tab order and the accessibility tree too
+          li.toggleAttribute("inert", i !== project);
           if (i === project) li.dataset.beat = String(beat);
         });
         if (rail) rail.style.transform = `scaleX(${inner.toFixed(4)})`;
         // the dots form during "What I built" and hold through the result
         drawGlyph(project, beat === 0 ? 0 : beat === 1 ? Math.min(1, within * 1.6) : 1);
-        // the clip loads one project ahead; plays from "What I built" while the chapter holds the screen
-        const next = videos[project + 1];
-        if (next && !next.src && next.dataset.src && beat >= 1) {
-          next.preload = "metadata";
-          next.src = next.dataset.src;
-        }
-        play(on && !document.hidden && beat >= 1 && q > 0 && q < 1 ? project : -1);
+        // the project on show runs its live site while the chapter holds the screen (loading from the problem beat,
+        // so it is ready when the card grows in "What I built")
+        setLive(on && !document.hidden && q > 0 && q < 1 ? project : -1);
       };
       const onScroll = () => {
         if (on && !raf) raf = requestAnimationFrame(update);
@@ -163,7 +158,7 @@ export default function BuildShowcase() {
         on = e.isIntersecting;
         if (on) onScroll();
         else {
-          play(-1);
+          setLive(-1);
           document.documentElement.removeAttribute("data-ink");
         }
       });
@@ -184,7 +179,7 @@ export default function BuildShowcase() {
       window.addEventListener("resize", onScroll);
       // a hidden tab plays nothing; back in view, the beat decides again
       const onVis = () => {
-        if (document.hidden) play(-1);
+        if (document.hidden) setLive(-1);
         else onScroll();
       };
       document.addEventListener("visibilitychange", onVis);
@@ -205,13 +200,14 @@ export default function BuildShowcase() {
         cancelAnimationFrame(raf);
         window.removeEventListener("scroll", onScroll);
         window.removeEventListener("resize", onScroll);
-        play(-1);
+        setLive(-1);
         root.classList.remove("bs-pin");
         root.style.removeProperty("--open");
         items.forEach((li) => {
           li.style.removeProperty("--d");
           li.style.removeProperty("opacity");
           li.removeAttribute("data-on");
+          li.removeAttribute("inert");
           delete li.dataset.beat;
         });
         if (curtain) curtain.style.clipPath = "";
@@ -222,13 +218,11 @@ export default function BuildShowcase() {
     const apply = () => {
       stop();
       // html.js: set before the first paint for visitors (not crawlers), and the pinned CSS keys on it too
-      stop = wide.matches && !reduce.matches && document.documentElement.classList.contains("js") ? run() : () => {};
+      stop = !reduce.matches && document.documentElement.classList.contains("js") ? run() : () => {};
     };
     apply();
-    wide.addEventListener("change", apply);
     reduce.addEventListener("change", apply);
     return () => {
-      wide.removeEventListener("change", apply);
       reduce.removeEventListener("change", apply);
       stop();
     };
@@ -243,7 +237,7 @@ export default function BuildShowcase() {
           {shown.map((p, i) => {
             const b = NARRATIVE.build.beats[p.title];
             return (
-              <li key={p.title} className="bs-p" data-title={p.title} data-beat="0">
+              <li key={p.title} className="bs-p" data-title={p.title} data-beat="0" data-live-host="">
                 <div className="bs-copy">
                   <p className="bs-n">
                     {String(i + 1).padStart(2, "0")} / {String(shown.length).padStart(2, "0")} · {p.kind}
@@ -259,9 +253,7 @@ export default function BuildShowcase() {
                   </dl>
                 </div>
                 <figure className="bs-media">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.thumb} alt="" loading="lazy" width={960} height={600} />
-                  {p.video && <video data-src={p.video} poster={p.thumb} muted loop playsInline preload="none" aria-hidden="true" tabIndex={-1} />}
+                  <LiveFrame p={p} chrome />
                 </figure>
               </li>
             );

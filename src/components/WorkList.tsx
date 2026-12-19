@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import LiveWindow from "@/components/LiveWindow";
+import LiveFrame from "@/components/LiveFrame";
 import FlowingMenu, { type FlowingMenuItem } from "@/components/rb/FlowingMenu";
 import { crimefloorStat, projects, type Project } from "@/data/site";
 
@@ -106,7 +107,8 @@ export default function WorkList() {
     openLabel: p.liveUrl ? `Open ${p.title} live preview` : `Watch the ${p.title} walkthrough`,
     cursor: "Open",
     image: p.thumb,
-    video: p.video,
+    // the live site while the band covers the row (the recording only if it cannot be framed or fails)
+    media: <LiveFrame p={p} dwell={300} />,
     marquee: `${p.title} · ${p.kind}`,
     meta: `${p.kind} · ${p.year}`,
     extra: (

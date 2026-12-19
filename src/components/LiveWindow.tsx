@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Project } from "@/data/site";
+import { claimLive, releaseLive } from "@/components/live-slot";
+import { FRAME_ALLOW } from "@/components/LiveFrame";
 
 /** The site is laid out at this width and scaled down to fit the window, so it looks like a desktop browser. */
 const VIEW_W = 1280;
@@ -58,6 +60,13 @@ export default function LiveWindow({
     ro.observe(view);
     return () => ro.disconnect();
   }, [phone, failed]);
+
+  // the one live site on the page while this window shows it (every other frame drops back to its poster)
+  useEffect(() => {
+    if (failed) return;
+    claimLive("live-window", true);
+    return () => releaseLive("live-window");
+  }, [failed]);
 
   // a frame that never loads falls back to the recording
   useEffect(() => {
@@ -233,6 +242,7 @@ export default function LiveWindow({
               title={`${p.title}, live site`}
               loading="lazy"
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
+              allow={FRAME_ALLOW}
               referrerPolicy="strict-origin-when-cross-origin"
               onLoad={() => setLoaded(true)}
               style={

@@ -3,7 +3,7 @@
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
  * Added with the shadcn CLI (https://reactbits.dev/r/Lanyard-TS-CSS). Changed: pixel ratio capped at 2 (lower only after
  * sustained slow frames); the breeze dies down after 8 quiet seconds and the loop rests soon after (a hover or drag wakes
- * it); onReady and onFail callbacks; a canvas can be the card face (drawn at full size, no rescale); sharper strap; and an
+ * it); onReady and onFail callbacks; a canvas can be the card face (drawn at full size, no rescale), and the back is drawn at its own size; sharper strap; and an
  * optional `layer` mode that draws over the whole viewport so the card is never clipped, hanging from a point on the page.
  */
 'use client';
@@ -1154,9 +1154,12 @@ const Lanyard = ({
         frontCanvas.height = height;
         frontTexture.dispose();
       }
-      if (!shared && (backCanvas.width !== width || backCanvas.height !== height)) {
-        backCanvas.width = width;
-        backCanvas.height = height;
+      // the back at its own size too (a smaller photo is never stretched up to the front's size before mipmapping)
+      const backWidth = images.back ? Math.min(fit, images.back.width) : width;
+      const backHeight = Math.round((backWidth * layout.height) / layout.width);
+      if (!shared && (backCanvas.width !== backWidth || backCanvas.height !== backHeight)) {
+        backCanvas.width = backWidth;
+        backCanvas.height = backHeight;
         backTexture.dispose();
       }
       paintFace(frontCanvas, images.front, color, s.imageFit);

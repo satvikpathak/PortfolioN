@@ -1,7 +1,7 @@
 /*
  * FlowingMenu from React Bits (https://reactbits.dev, https://github.com/DavidHDev/react-bits) by David Haz.
  * Licensed MIT + Commons Clause: see THIRD_PARTY_NOTICES.md at the repository root. Keep this notice.
- * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab; a labelTag prop renders row labels as headings; centreLive opens, on touch screens, the band of the row crossing the middle of the screen (one at a time) as the page scrolls; band clips show the row picture first and stay stills under Save-Data.
+ * Added with the shadcn CLI (https://reactbits.dev/r/FlowingMenu-TS-CSS). Changed: an inline SVG arrow instead of the icon package; each row has a fixed-height head (link and band) plus an optional extra block below it that the band never covers; external links open in a new tab; a labelTag prop renders row labels as headings; centreLive opens, on touch screens, the band of the row crossing the middle of the screen (one at a time) as the page scrolls; band clips show the row picture first and stay stills under Save-Data; an item's `media` node fills the first picture and is told (data-live on its host) while the band covers the row.
  */
 'use client';
 
@@ -36,6 +36,8 @@ export interface FlowingMenuItem {
   cursor?: string;
   /** Muted loop that plays in the band's pictures while the band covers this row (stills only with reduced motion). */
   video?: string;
+  /** Shown in the band's first picture instead of the loop; its host carries data-live while the band covers the row. */
+  media?: ReactNode;
   marquee?: string;
   meta?: string;
   /** Name for the page-building agents (data-build): the row is built on its own as it scrolls in. */
@@ -284,6 +286,12 @@ function FlowingMenu({
   const seen = useRef(true);
   const playBand = (index: number, node: HTMLElement, on: boolean) => {
     on = on && seen.current;
+    // a live picture only in the row the band belongs to (its edge can still graze the next row); the attribute is
+    // set only when it changes, so the picture is not told again each frame
+    const live = on && band.current.index === index;
+    node.querySelectorAll('[data-live-host]').forEach(el => {
+      if (el.hasAttribute('data-live') !== live) el.toggleAttribute('data-live', live);
+    });
     if (playing.current[index] === on) return;
     playing.current[index] = on;
     node.querySelectorAll('video').forEach(v => {
@@ -300,6 +308,7 @@ function FlowingMenu({
     if (!root) return undefined;
     const stop = () => {
       root.querySelectorAll<HTMLVideoElement>(`.${BAND} video`).forEach(v => v.pause());
+      root.querySelectorAll(`.${BAND} [data-live-host]`).forEach(el => el.removeAttribute('data-live'));
       playing.current = [];
     };
     let inView = true;
@@ -1039,8 +1048,13 @@ function FlowingMenu({
                     <div className={PART} key={copy}>
                       <span className={PART_TEXT}>{item.marquee ?? item.text}</span>
                       {item.image && (
-                        <span className={IMAGE} style={{ backgroundImage: `url(${item.image})` }}>
-                          {item.video && copy === 0 && (
+                        <span
+                          className={IMAGE}
+                          style={{ backgroundImage: `url(${item.image})` }}
+                          data-live-host={item.media && copy === 0 ? '' : undefined}
+                        >
+                          {item.media && copy === 0 && item.media}
+                          {!item.media && item.video && copy === 0 && (
                             <video data-src={item.video} poster={item.image} muted loop playsInline preload="none" tabIndex={-1} />
                           )}
                         </span>
