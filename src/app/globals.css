@@ -534,7 +534,8 @@ html[data-intro="show"] .story { opacity: 0; }
 }
 .ship::before { background: var(--line); }
 .ship::after { background: var(--ink); transform-origin: 0 50%; transform: scaleX(var(--draw)); }
-.ship-node { position: relative; display: grid; align-content: start; gap: 10px; }
+.ship-node { position: relative; display: grid; align-content: start; }
+.ship-body { display: grid; gap: 10px; justify-items: inherit; }
 .ship-node::before {
   content: ""; position: absolute; top: calc(-30px - var(--dot) / 2); left: 0; width: var(--dot); height: var(--dot); box-sizing: border-box;
   border-radius: 50%; border: 1px solid var(--ink); background: var(--ink); z-index: 1;
@@ -573,6 +574,11 @@ html[data-theme="dark"] .silver-text { background-image: linear-gradient(180deg,
 .silver-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
 .silver-live .silver-text { visibility: hidden; }
 .silver-live .silver-canvas { display: block; }
+/* print: background-clipped text prints blank, so the wordmark prints as solid ink */
+@media print {
+  .silver-text, .silver-live .silver-text { visibility: visible; background: none; color: #000; -webkit-text-fill-color: #000; }
+  .silver-canvas, .silver-live .silver-canvas { display: none; }
+}
 
 /* ---------- 02 Build: the headline projects in three beats ---------- */
 /* the plain version (phones, reduced motion, no-JS): a list, each project with its beats and its still */
@@ -600,46 +606,49 @@ html[data-theme="dark"] .silver-text { background-image: linear-gradient(180deg,
   .bs-b { grid-template-columns: 1fr; gap: 6px; }
 }
 
-/* pinned (a desktop with motion allowed): the page holds still while the scroll tells the story */
-.bs.bs-pin { height: calc(var(--steps, 12) * 52vh + 100vh); border-top: 0; }
-.bs-pin .bs-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; color: var(--paper); }
-.bs-pin .bs-ink { display: block; position: absolute; inset: 0; background: var(--ink); clip-path: inset(100% 0 0 0); will-change: clip-path; }
-.bs-pin .bs-glyph {
+/* pinned (a desktop with motion allowed): the page holds still while the scroll tells the story. Laid out by CSS from
+   the first paint (html.js is set by the head script), so nothing moves when the script takes over */
+@media (min-width: 900px) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+html.js .bs { height: calc(var(--steps, 12) * 52vh + 100vh); border-top: 0; }
+html.js .bs .bs-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; color: var(--paper); }
+html.js .bs .bs-ink { display: block; position: absolute; inset: 0; background: var(--ink); clip-path: inset(100% 0 0 0); will-change: clip-path; }
+html.js .bs .bs-glyph {
   display: block; position: absolute; right: var(--pad); top: 96px; width: 96px; height: 96px;
   opacity: clamp(0, calc((var(--open, 0) - 0.75) * 4), 1); pointer-events: none;
 }
-.bs-pin .bs-list { position: absolute; inset: 0; opacity: clamp(0, calc((var(--open, 0) - 0.75) * 4), 1); }
-.bs-pin .bs-p {
+html.js .bs .bs-list { position: absolute; inset: 0; opacity: clamp(0, calc((var(--open, 0) - 0.75) * 4), 1); }
+html.js .bs .bs-p {
   position: absolute; inset: 0; padding: 96px var(--pad) 84px; border: 0;
   transform: translate3d(0, calc(var(--d, 0) * 14vh), 0) scale(calc(1 - var(--d, 0) * 0.07));
   transform-origin: 50% 60%; will-change: transform, opacity; pointer-events: none;
 }
-.bs-pin .bs-p[data-on] { pointer-events: auto; }
-.bs-pin .bs-n { color: rgb(var(--paper-rgb) / 0.6); }
-.bs-pin .bs-b { border-top-color: rgb(var(--paper-rgb) / 0.18); opacity: 0.28; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform: translateX(0); }
-.bs-pin .bs-p[data-beat="0"] .bs-b0, .bs-pin .bs-p[data-beat="1"] .bs-b1, .bs-pin .bs-p[data-beat="2"] .bs-b2 { opacity: 1; transform: translateX(10px); }
-.bs-pin .bs-p[data-beat="1"] .bs-b0, .bs-pin .bs-p[data-beat="2"] .bs-b0, .bs-pin .bs-p[data-beat="2"] .bs-b1 { opacity: 0.5; }
+html.js .bs .bs-p[data-on] { pointer-events: auto; }
+html.js .bs .bs-n { color: rgb(var(--paper-rgb) / 0.6); }
+html.js .bs .bs-b { border-top-color: rgb(var(--paper-rgb) / 0.18); opacity: 0.28; transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); transform: translateX(0); }
+html.js .bs .bs-p[data-beat="0"] .bs-b0, html.js .bs .bs-p[data-beat="1"] .bs-b1, html.js .bs .bs-p[data-beat="2"] .bs-b2 { opacity: 1; transform: translateX(10px); }
+html.js .bs .bs-p[data-beat="1"] .bs-b0, html.js .bs .bs-p[data-beat="2"] .bs-b0, html.js .bs .bs-p[data-beat="2"] .bs-b1 { opacity: 0.5; }
 /* the picture: far and small on the problem, grown into a framed card with its clip from "What I built" */
-.bs-pin .bs-media {
+html.js .bs .bs-media {
   border-color: rgb(var(--paper-rgb) / 0.0); background: transparent; box-shadow: none;
   transform: scale(0.6) translate3d(8%, 0, 0); opacity: 0.45; filter: grayscale(1) contrast(0.9);
   transition: transform 0.8s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s, filter 0.8s, border-color 0.6s, box-shadow 0.8s;
 }
-.bs-pin .bs-p[data-beat="1"] .bs-media, .bs-pin .bs-p[data-beat="2"] .bs-media {
+html.js .bs .bs-p[data-beat="1"] .bs-media, html.js .bs .bs-p[data-beat="2"] .bs-media {
   transform: none; opacity: 1; filter: none; border-color: rgb(var(--paper-rgb) / 0.55);
   box-shadow: 0 40px 120px -40px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(var(--paper-rgb) / 0.08);
 }
-.bs-pin .bs-media video { display: block; }
-.bs-pin .bs-media:has(video) img { display: none; }
-.bs-pin .bs-rail {
+html.js .bs .bs-media video { display: block; }
+html.js .bs .bs-media:has(video) img { display: none; }
+html.js .bs .bs-rail {
   display: block; position: absolute; left: var(--pad); width: calc(41.6% - var(--pad)); top: 84px; height: 1px; margin: 0;
   background: rgb(var(--paper-rgb) / 0.2); opacity: clamp(0, calc((var(--open, 0) - 0.75) * 4), 1);
 }
-.bs-pin .bs-rail i { position: absolute; inset: 0; background: var(--paper); transform-origin: 0 50%; transform: scaleX(0); }
+html.js .bs .bs-rail i { position: absolute; inset: 0; background: var(--paper); transform-origin: 0 50%; transform: scaleX(0); }
+}
+
 /* the walkthrough dialog holds the page still behind it (a wheel over it no longer scrolls the page), and the
    scrollbar keeps its gutter so nothing shifts when it opens */
-html { scrollbar-gutter: stable; }
-html:has(dialog.walk[open]) { overflow: hidden; }
+html:has(dialog.walk[open]) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* the nav over the ink chapter: turned to ink with it */
 .nav { transition: filter 0.35s; }

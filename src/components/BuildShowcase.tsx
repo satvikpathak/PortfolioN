@@ -25,6 +25,7 @@ export default function BuildShowcase() {
   useEffect(() => {
     const root = ref.current;
     if (!root) return;
+    // the same media query as the pinned CSS
     const wide = window.matchMedia("(min-width: 900px) and (pointer: fine)");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     let stop = () => {};
@@ -38,7 +39,6 @@ export default function BuildShowcase() {
       const N = items.length;
       const STEPS = N * BEATS.length;
       root.classList.add("bs-pin");
-      root.style.setProperty("--steps", String(STEPS));
 
       // the dot field: each project's initial sampled once into target points
       const ctx = glyph?.getContext("2d") ?? null;
@@ -137,7 +137,9 @@ export default function BuildShowcase() {
         const beat = Math.floor(step) % BEATS.length;
         const within = step - Math.floor(step);
         items.forEach((li, i) => {
-          const d = i - (project + (beat === BEATS.length - 1 ? Math.max(0, within - 0.6) / 0.4 : 0));
+          // the last stretch of a result hands over to the next project (the last project stays until the curtain)
+          const handover = beat === BEATS.length - 1 && project < N - 1 ? Math.max(0, within - 0.6) / 0.4 : 0;
+          const d = i - (project + handover);
           li.style.setProperty("--d", d.toFixed(3));
           li.style.opacity = Math.max(0, 1 - Math.abs(d) * 1.6).toFixed(3);
           li.toggleAttribute("data-on", i === project);
@@ -149,7 +151,7 @@ export default function BuildShowcase() {
         // the clip loads one project ahead; plays from "What I built" while the chapter holds the screen
         const next = videos[project + 1];
         if (next && !next.src && next.dataset.src && beat >= 1) next.preload = "metadata";
-        play(on && beat >= 1 && q > 0 && q < 1 ? project : -1);
+        play(on && !document.hidden && beat >= 1 && q > 0 && q < 1 ? project : -1);
       };
       const onScroll = () => {
         if (on && !raf) raf = requestAnimationFrame(update);
@@ -174,17 +176,30 @@ export default function BuildShowcase() {
       });
       io.observe(root);
       if (glyph) ro.observe(glyph);
+      // a hidden tab plays nothing; back in view, the beat decides again
+      const onVis = () => {
+        if (document.hidden) play(-1);
+        else onScroll();
+      };
+      document.addEventListener("visibilitychange", onVis);
+      // the theme switched while the page rests: the dots take the new paper colour
+      const theme = new MutationObserver(() => onScroll());
+      theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+      const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+      scheme.addEventListener("change", onScroll);
       window.addEventListener("scroll", onScroll, { passive: true });
       update();
       return () => {
         alive = false;
         io.disconnect();
         ro.disconnect();
+        theme.disconnect();
+        scheme.removeEventListener("change", onScroll);
+        document.removeEventListener("visibilitychange", onVis);
         cancelAnimationFrame(raf);
         window.removeEventListener("scroll", onScroll);
         play(-1);
         root.classList.remove("bs-pin");
-        root.style.removeProperty("--steps");
         root.style.removeProperty("--open");
         items.forEach((li) => {
           li.style.removeProperty("--d");
@@ -199,7 +214,8 @@ export default function BuildShowcase() {
 
     const apply = () => {
       stop();
-      stop = wide.matches && !reduce.matches ? run() : () => {};
+      // html.js: set before the first paint for visitors (not crawlers), and the pinned CSS keys on it too
+      stop = wide.matches && !reduce.matches && document.documentElement.classList.contains("js") ? run() : () => {};
     };
     apply();
     wide.addEventListener("change", apply);
@@ -212,7 +228,7 @@ export default function BuildShowcase() {
   }, []);
 
   return (
-    <section ref={ref} className="bs" aria-label="How the headline projects were built">
+    <section ref={ref} className="bs" aria-label="How the headline projects were built" style={{ "--steps": shown.length * BEATS.length } as React.CSSProperties}>
       <div className="bs-stage">
         <div className="bs-ink" aria-hidden="true" />
         <canvas className="bs-glyph" aria-hidden="true" />

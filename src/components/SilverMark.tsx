@@ -125,6 +125,7 @@ export default function SilverMark({ text }: { text: string }) {
     };
 
     const onMove = (e: PointerEvent) => {
+      if (!visible) return;
       const r = wrap.getBoundingClientRect();
       const x = e.clientX - r.left;
       const y = e.clientY - r.top;
@@ -180,11 +181,20 @@ export default function SilverMark({ text }: { text: string }) {
     };
     reduce.addEventListener("change", onReduce);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    // with no theme chosen the page follows the system: an OS switch to dark (or light) mid-visit repaints the metal
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const onScheme = () => {
+      if (!wrap.classList.contains("silver-live")) return;
+      layout();
+      redraw();
+    };
+    scheme.addEventListener("change", onScheme);
     window.addEventListener("pointermove", onMove, { passive: true });
     wrap.addEventListener("pointerleave", onLeave);
     return () => {
       alive = false;
       reduce.removeEventListener("change", onReduce);
+      scheme.removeEventListener("change", onScheme);
       cancelAnimationFrame(raf);
       io.disconnect();
       ro?.disconnect();

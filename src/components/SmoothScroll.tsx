@@ -12,7 +12,10 @@ export default function SmoothScroll() {
   useEffect(() => {
     const fine = window.matchMedia("(pointer: fine)");
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let lenis: { destroy: () => void } | null = null;
+    let lenis: { destroy: () => void; scrollTo: (to: number, o?: { immediate?: boolean; force?: boolean }) => void } | null = null;
+    // a click or key press stops the glide where it is (as a click stops momentum natively), so a scroll the page then
+    // runs itself (a live window scrolling into view, keyboard scrolling) is not overwritten by the glide
+    const halt = () => lenis?.scrollTo(window.scrollY, { immediate: true, force: true });
     let alive = true;
     const apply = async () => {
       const want = fine.matches && !reduce.matches;
@@ -33,12 +36,16 @@ export default function SmoothScroll() {
       });
     };
     apply();
+    window.addEventListener("pointerdown", halt, { capture: true, passive: true });
+    window.addEventListener("keydown", halt, { capture: true, passive: true });
     fine.addEventListener("change", apply);
     reduce.addEventListener("change", apply);
     return () => {
       alive = false;
       fine.removeEventListener("change", apply);
       reduce.removeEventListener("change", apply);
+      window.removeEventListener("pointerdown", halt, { capture: true });
+      window.removeEventListener("keydown", halt, { capture: true });
       lenis?.destroy();
     };
   }, []);

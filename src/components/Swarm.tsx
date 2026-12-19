@@ -50,6 +50,9 @@ const EXIT = 500;
  * then they get the rest of their drag and snap (plus this margin) before it is shown whatever is going on. So a block
  * is never idle and unbuilt for more than `self` (1.45-1.65 s), and never unbuilt at all past about 2.5 s.
  */
+// a block something is waiting on (a project row about to open its band in the middle of a phone screen) is finished
+// this soon: by its squad if one is on it by then, otherwise it snaps in (compact rows pass the middle in half a second)
+const HURRY = 250;
 const FAILSAFE_MARGIN = 150;
 /** Scrolling faster than this (px/s) as a section comes in: it is built at once, without agents. */
 const FLICK = 2500;
@@ -130,6 +133,8 @@ type Job = {
   /** skeleton shape, read from the block the first time it is drawn */
   shape?: { media: boolean; barH: number; step: number };
   timer?: ReturnType<typeof setTimeout>;
+  /** asked to hurry (something waits on it): its deadline is set once, never pushed back */
+  hurry?: boolean;
 };
 
 const outExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
@@ -230,7 +235,7 @@ export default function Swarm() {
 
     const phone = !window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.innerWidth < 760;
     const N = phone ? 12 : 24;
-    const SQUADS = phone ? 2 : 3;
+    const SQUADS = 3;
     const per = N / SQUADS;
 
     // the wireframe state, before anything is painted (the intro still covers the page)
@@ -427,6 +432,7 @@ export default function Swarm() {
         if (!job) return undefined;
         if (job.el.getClientRects().length === 0 || onScreen(job.el)) return job;
         job.queued = false;
+        job.hurry = false;
         clearTimeout(job.timer);
         later.observe(job.el);
       }
@@ -476,6 +482,7 @@ export default function Swarm() {
         const qi = queue.indexOf(j);
         if (qi >= 0) queue.splice(qi, 1);
         j.queued = false;
+        j.hurry = false;
         later.observe(j.el);
         return;
       }
@@ -731,13 +738,36 @@ export default function Swarm() {
       enqueue(now);
     };
 
-    // a block something else needs finished now (the phone rows: the middle row opens its clip): built at once
+    // a block something else is waiting on (a project row about to open its band): it jumps the queue, the next free
+    // squad takes it, and it builds itself within HURRY ms if none is free by then
     const onBuildNow = (e: Event) => {
       const j = jobs.find((x) => x.el === e.target);
-      if (!j || j.revealed) return;
-      const s = squadJob.indexOf(j);
-      reveal(j);
-      if (s >= 0) j.revealAt = performance.now();
+      if (!j || j.revealed || j.hurry) return;
+      j.hurry = true;
+      if (squadJob.includes(j)) {
+        // its squad is on the way: it gets until HURRY, then the block snaps in
+      } else if (!j.queued) {
+        later.unobserve(j.el);
+        j.queued = true;
+        queue.unshift(j);
+      } else {
+        const qi = queue.indexOf(j);
+        if (qi > 0) queue.unshift(...queue.splice(qi, 1));
+      }
+      clearTimeout(j.timer);
+      j.timer = setTimeout(() => {
+        if (j.revealed) return;
+        const s = squadJob.indexOf(j);
+        reveal(j);
+        if (s >= 0) j.revealAt = performance.now();
+        wake();
+      }, HURRY);
+      const t = performance.now();
+      for (let s = 0; s < SQUADS; s++) {
+        if (squadJob[s]) continue;
+        const next = take();
+        if (next) start(s, next, t);
+      }
       wake();
     };
     document.addEventListener("swarm:build", onBuildNow);
@@ -795,6 +825,7 @@ export default function Swarm() {
       const list = jobs.filter((j) => j.section === best && j.revealed && !j.queued && !squadJob.includes(j) && !fx.includes(j) && onScreen(j.el));
       list.forEach((j) => {
         j.revealed = false;
+        j.hurry = false;
         j.queued = false;
         j.el.classList.add("bp-wait");
         wire(j.el);

@@ -170,6 +170,12 @@ function FlowingMenu({
   const rows = useRef<Row[]>([]);
   const marquees = useRef<Marquee[]>([]);
   const metrics = useRef<(Metric | null)[]>([]);
+  // a row asked to open while the page's build agents have not reached it yet: it opens once they have
+  const pending = useRef<{ mo: MutationObserver | null }>({ mo: null });
+  useEffect(() => {
+    const held = pending.current;
+    return () => held.mo?.disconnect();
+  }, []);
   const band = useRef({
     top: 0,
     bottom: 0,
@@ -454,9 +460,25 @@ function FlowingMenu({
   const goTo = (index: number, from: 'top' | 'bottom' | 'center') => {
     const m = metrics.current[index];
     if (!m) return;
-    // a row still waiting for the page's build agents is finished first, so its band never opens on a wireframe
+    // a row still waiting for the page's build agents: they are asked to hurry (it jumps their queue, built within
+    // a second either way), and its band opens once it is built, so the band never opens on a wireframe
+    pending.current.mo?.disconnect();
+    pending.current.mo = null;
     const waiting = rows.current[index]?.item?.closest('.bp-wait');
-    if (waiting) waiting.dispatchEvent(new Event('swarm:build', { bubbles: true }));
+    if (waiting) {
+      waiting.dispatchEvent(new Event('swarm:build', { bubbles: true }));
+      if (waiting.classList.contains('bp-wait')) {
+        const mo = new MutationObserver(() => {
+          if (waiting.classList.contains('bp-wait')) return;
+          mo.disconnect();
+          pending.current.mo = null;
+          goToRef.current(index, from);
+        });
+        mo.observe(waiting, { attributes: true, attributeFilter: ['class'] });
+        pending.current.mo = mo;
+        return;
+      }
+    }
     const b = band.current;
     const inset = insetFor(m.height);
     const top = m.top + inset;
@@ -509,6 +531,8 @@ function FlowingMenu({
   };
 
   const release = (toward: 'top' | 'bottom' | 'center') => {
+    pending.current.mo?.disconnect();
+    pending.current.mo = null;
     const b = band.current;
     if (!b.shown) return;
     const point = toward === 'top' ? b.toTop : toward === 'bottom' ? b.toBottom : (b.toTop + b.toBottom) / 2;
