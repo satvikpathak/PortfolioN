@@ -208,6 +208,7 @@ export const NARRATIVE = {
   build: {
     title: "Selected work",
     note: `${projects.length} projects, flagship first`,
+    index: `Every project (${projects.length})`,
     beats: {
       Crimefloor: {
         problem: "Murder mysteries, heists and cons, solved from the evidence itself.",
