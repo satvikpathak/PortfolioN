@@ -7,7 +7,7 @@ const fmt = (n: number, suffix: string) => `${n.toLocaleString("en-US")}${suffix
 /** How long the count takes, and its easing (fast start, slow settle on the real number). */
 const COUNT_MS = 1400;
 const ease = (k: number) => 1 - Math.pow(1 - k, 4);
-/** If the swarm never reports the hero as built, count anyway this long after the intro has gone. */
+/** If the swarm is still building other hero blocks this long after the intro has gone, count once the numbers are built. */
 const FAILSAFE_MS = 9000;
 
 /**
@@ -37,6 +37,7 @@ export default function HeroFacts() {
     root.classList.add("hf-arm");
 
     let started = false;
+    let late = false;
     let raf = 0;
     let failsafe = 0;
     const finish = () => {
@@ -60,14 +61,18 @@ export default function HeroFacts() {
       };
       raf = requestAnimationFrame(tick);
     };
-    // built = the intro is gone and no block of the hero is still waiting for the swarm (or the swarm never started)
+    // built = the intro is gone and no block of the hero is still waiting for the swarm (or the swarm never started);
+    // past the failsafe, the numbers' own block being built is enough (never count behind a block that is still hidden)
     const check = () => {
       if (!html.classList.contains("ready")) return;
-      if (!html.classList.contains("bp") || !hero.querySelector("[data-build].bp-wait")) start();
+      if (!html.classList.contains("bp") || !hero.querySelector("[data-build].bp-wait") || (late && !root.classList.contains("bp-wait"))) start();
     };
     const onReady = () => {
       clearTimeout(failsafe);
-      failsafe = window.setTimeout(start, FAILSAFE_MS);
+      failsafe = window.setTimeout(() => {
+        late = true;
+        check();
+      }, FAILSAFE_MS);
       check();
     };
     const watch = new MutationObserver(check);

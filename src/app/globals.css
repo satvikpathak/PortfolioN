@@ -460,9 +460,10 @@ html[data-intro="show"] .swarm-pill { display: none; }
     /* on a phone the card hangs in a short band above the headline, at the right */
     --nav-h: 52px; --lines: 5; --card-w: 0px; --col-gap: 0px; --badge-h: clamp(142px, 21.6svh, 180px);
     --reserve: calc(clamp(250px, 40svh, 340px) + var(--badge-h));
-    grid-template-rows: var(--badge-h) auto 1fr auto; row-gap: 0;
+    grid-template-rows: minmax(var(--badge-h), auto) auto 1fr auto; row-gap: 0;
   }
-  /* on a phone the numbers sit in the band beside the card: one line per figure under its project */
+  /* on a phone the numbers sit in the band beside the card: one line per figure under its project (the band grows
+     rather than let larger text run into the headline) */
   .hero-facts { grid-row: 1; align-self: center; width: calc(100% - 145px); grid-template-columns: 1fr; row-gap: 10px; }
   .hf-g { grid-column: auto; grid-row: auto; grid-template-columns: 1fr; grid-template-rows: none; row-gap: 2px; }
   .hf-g dt { grid-column: 1; font-size: 10px; margin-bottom: 2px; }
