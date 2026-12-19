@@ -222,6 +222,10 @@ export default function Badge() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // three.js only after Enter (the intro gets the main thread to itself) and only on a desktop with a fine pointer:
+    // phones and touch screens keep the HTML card (one WebGL context fewer, and no three.js chunk: about 560 kB before compression)
+    if (!after) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(max-width: 760px)").matches) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (conn?.saveData) return;
@@ -240,7 +244,7 @@ export default function Badge() {
         })
         .catch(() => {});
     };
-    // after first paint, when the main thread is free (the intro is still up, so it is ready by Enter)
+    // when the main thread is free after Enter (the card waits for the first screen to be built anyway)
     const idle = "requestIdleCallback" in window;
     const id = idle ? window.requestIdleCallback(load, { timeout: 2500 }) : window.setTimeout(load, 900);
     return () => {
@@ -248,7 +252,7 @@ export default function Badge() {
       if (idle) window.cancelIdleCallback(id);
       else clearTimeout(id);
     };
-  }, []);
+  }, [after]);
 
   // where the 3D card hangs: from the top of this box, at the HTML card's place and width (read every frame it is shown)
   const place = useCallback(() => {
@@ -272,7 +276,7 @@ export default function Badge() {
     >
       <div ref={cardRef} className="badge-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={badge.image} alt="" width={182} height={182} loading="lazy" decoding="async" />
+        <img src={badge.image} alt="" width={182} height={182} loading="eager" fetchPriority="high" decoding="async" />
         <b>{person.name}</b>
         <i>{person.role.replace("/", " / ")}</i>
         <small>

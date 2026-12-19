@@ -68,6 +68,7 @@ function checkPage(label, res, frameOrigins) {
   check(hv("x-frame-options").toUpperCase() === "DENY", `${label} X-Frame-Options DENY`, hv("x-frame-options"));
   check(hv("x-content-type-options").toLowerCase() === "nosniff", `${label} nosniff`);
   check(hv("referrer-policy") === "strict-origin-when-cross-origin", `${label} Referrer-Policy`, hv("referrer-policy"));
+  check(hv("cross-origin-resource-policy") === "same-origin", `${label} CORP same-origin`, hv("cross-origin-resource-policy"));
   for (const f of ["camera", "microphone", "geolocation", "payment", "usb"])
     check(new RegExp(`(^|,\\s*)${f}=\\(\\)`).test(hv("permissions-policy")), `${label} Permissions-Policy ${f}=()`);
   check(hv("cross-origin-opener-policy") === "same-origin", `${label} COOP same-origin`, hv("cross-origin-opener-policy"));
@@ -92,6 +93,7 @@ async function run(base) {
   const fileHeaders = (label, r) => {
     check((r.headers.get("x-content-type-options") || "") === "nosniff", `${label} nosniff`);
     check((r.headers.get("x-frame-options") || "").toUpperCase() === "DENY", `${label} X-Frame-Options DENY`);
+    check((r.headers.get("cross-origin-resource-policy") || "") === "same-origin", `${label} CORP same-origin`);
     check(!r.headers.has("content-security-policy"), `${label} carries no page CSP (keeps file responses small)`);
     check(!r.headers.has("x-powered-by"), `${label} no X-Powered-By`);
   };
@@ -108,6 +110,13 @@ async function run(base) {
     const age = Number(/max-age=(\d+)/.exec(cc)?.[1] || 0);
     check(r.status === 200 && age >= 86400, `${media} cached for at least a day`, `${r.status} ${cc}`);
     fileHeaders(media, r);
+  }
+  {
+    const r = await get(base, "/icon.jpg");
+    const cc = r.headers.get("cache-control") || "";
+    const age = Number(/max-age=(\d+)/.exec(cc)?.[1] || 0);
+    check(r.status === 200 && age >= 86400, "/icon.jpg cached for at least a day", `${r.status} ${cc}`);
+    fileHeaders("/icon.jpg", r);
   }
   // a real image (a video URL gives 400 whatever the setting). next start answers 400 on its own, a hard check.
   // On Vercel the platform's image optimizer answers /_next/image before vercel.json and ignores images.unoptimized:

@@ -65,6 +65,15 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
   const [want, setWant] = useState(false);
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // phones: a framed card plays its recording until the visitor taps "Tap to try it live" (a live site cost the page
+  // about 12 fps there); the tap belongs to one showing, so leaving the project drops the site (no warm frame)
+  const gate = touch && chrome;
+  const [tapped, setTapped] = useState(false);
+  const [wasWanted, setWasWanted] = useState(want);
+  if (wasWanted !== want) {
+    setWasWanted(want);
+    if (!want) setTapped(false);
+  }
 
   // the host decides when this project is on show (after a short dwell, so a quick pass never loads a site)
   useEffect(() => {
@@ -85,7 +94,7 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
     };
   }, [dwell]);
 
-  const live = mode === "live" && !failed;
+  const live = mode === "live" && !failed && (!gate || tapped);
   useEffect(() => {
     if (want && live) claimLive(id);
     else releaseLive(id);
@@ -124,15 +133,17 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
   }, []);
 
   // the fallback recording plays only while the project is on show
-  const showVideo = (mode === "video" || (mode === "live" && failed)) && !!p.video;
+  // (phones: also before the tap, and it stays underneath, paused, while the site loads over it)
+  const showVideo = (mode === "video" || (mode === "live" && (failed || gate))) && !!p.video;
+  const tappedLive = gate && tapped && !failed;
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (want && !document.hidden) {
+    if (want && !document.hidden && !tappedLive) {
       if (!v.getAttribute("src") && p.video) v.src = p.video;
       v.play().catch(() => {});
     } else v.pause();
-  }, [want, showVideo, p.video]);
+  }, [want, showVideo, p.video, tappedLive]);
 
   const url = p.liveUrl ?? "";
   const host = url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -163,8 +174,13 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="lf-poster" src={p.thumb} alt={chrome ? `${p.title}, its landing page` : ""} loading="lazy" decoding="async" />
         {showVideo && <video ref={videoRef} className="lf-video" poster={p.thumb} muted loop playsInline preload="none" aria-hidden="true" tabIndex={-1} />}
+        {gate && mode === "live" && !failed && !tapped && want && (
+          <button type="button" className="lf-try" onClick={() => setTapped(true)}>
+            Tap to try it live
+          </button>
+        )}
         {(active || kept) && box.w > 0 && (
-          <Live p={p} url={url} chrome={chrome} touch={touch} box={box} shown={active} onFail={() => setFailed(true)} />
+          <Live p={p} url={url} chrome={chrome} touch={touch} box={box} shown={active} autoPlay={gate} onFail={() => setFailed(true)} />
         )}
       </div>
     </div>
@@ -175,7 +191,7 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
  * The mounted site: loaded once, then shown or kept warm (hidden) by the slot. Its try-it state belongs to one showing:
  * scrolling away ends it before the frame is hidden.
  */
-function Live({ p, url, chrome, touch, box, shown, onFail }: { p: Project; url: string; chrome: boolean; touch: boolean; box: { w: number; h: number }; shown: boolean; onFail: () => void }) {
+function Live({ p, url, chrome, touch, box, shown, autoPlay, onFail }: { p: Project; url: string; chrome: boolean; touch: boolean; box: { w: number; h: number }; shown: boolean; autoPlay: boolean; onFail: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tryRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -187,6 +203,12 @@ function Live({ p, url, chrome, touch, box, shown, onFail }: { p: Project; url: 
   if (wasShown !== shown) {
     setWasShown(shown);
     if (!shown) setPlay(false);
+  }
+  // mounted by a tap (phones): it goes straight to trying it live once ready, without a second tap
+  const [autoDone, setAutoDone] = useState(false);
+  if (autoPlay && ready && shown && !autoDone) {
+    setAutoDone(true);
+    setPlay(true);
   }
   const play = rawPlay && shown;
   // loaded, then a moment for the site's own intro before the landing still gives way
