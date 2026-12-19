@@ -66,10 +66,13 @@ export default function ShipLine() {
   return (
     <ol ref={ref} className="ship" role="list" aria-label="Roles, oldest first">
       {roles.map((r, i) => (
-        <li key={r.title} className={`ship-node${i === roles.length - 1 ? " ship-now" : ""}`} data-build={r.title}>
-          <span className="ship-when">{r.period}</span>
-          <h3 className="cap">{r.title}</h3>
-          <span className="ship-role">{r.role}</span>
+        <li key={r.title} className={`ship-node${i === roles.length - 1 ? " ship-now" : ""}`}>
+          {/* the agents build the role's text; its dot and stretch of line belong to the line and draw with it */}
+          <div className="ship-body" data-build={r.title}>
+            <span className="ship-when">{r.period}</span>
+            <h3 className="cap">{r.title}</h3>
+            <span className="ship-role">{r.role}</span>
+          </div>
         </li>
       ))}
     </ol>

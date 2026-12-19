@@ -25,22 +25,35 @@ export default function Chapters() {
     const mark = root.querySelector<HTMLElement>(".story-mark");
     const track = root.querySelector<HTMLElement>(".story-track");
 
-    // progress through the page, and the chapter whose section holds the reading line (40% down the screen)
+    // progress through the page, and the chapter whose section holds the reading line (40% down the screen); the
+    // chapter tops and the page height are measured on resize (no layout reads in the scroll frame)
+    let tops: [number, number][] = [];
+    let max = 1;
+    let tw = 0;
+    const measure = () => {
+      tops = [...document.querySelectorAll<HTMLElement>("[data-chapter]")].map((el) => [el.getBoundingClientRect().top + window.scrollY, Number(el.dataset.chapter)]);
+      max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      tw = track?.clientWidth ?? 0;
+    };
     let raf = 0;
     const update = () => {
       raf = 0;
-      const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const p = Math.min(1, Math.max(0, window.scrollY / max));
-      const w = track?.clientWidth ?? 0;
+      const y = window.scrollY;
+      const p = Math.min(1, Math.max(0, y / max));
+      const w = tw;
       if (fill) fill.style.transform = `scaleX(${p.toFixed(4)})`;
       if (mark) mark.style.setProperty("--x", `${(p * w).toFixed(1)}px`);
-      const line = window.innerHeight * 0.4;
+      const line = y + window.innerHeight * 0.4;
       let at = 1;
-      document.querySelectorAll<HTMLElement>("[data-chapter]").forEach((el) => {
-        if (el.getBoundingClientRect().top <= line) at = Number(el.dataset.chapter);
-      });
+      for (const [top, n] of tops) if (top <= line) at = n;
       setCurrent(at);
     };
+    measure();
+    const sized = new ResizeObserver(() => {
+      measure();
+      if (!raf) raf = requestAnimationFrame(update);
+    });
+    sized.observe(document.body);
     // the rail shows while the page moves and fades once it rests, so it never sits over what is being read
     let idle = 0;
     const rest = (ms: number) => {
@@ -90,7 +103,12 @@ export default function Chapters() {
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    // a viewport resize changes the scroll range even when the page itself keeps its size
+    const onResize = () => {
+      measure();
+      onScroll();
+    };
+    window.addEventListener("resize", onResize);
     if (html.getAttribute("data-intro") === "show" && !html.classList.contains("ready")) {
       window.addEventListener("site:ready", spark, { once: true });
     } else {
@@ -104,8 +122,9 @@ export default function Chapters() {
     return () => {
       cancelAnimationFrame(raf);
       window.clearTimeout(idle);
+      sized.disconnect();
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("site:ready", spark);
       document.querySelectorAll(".story-spark").forEach((g) => g.remove());
     };

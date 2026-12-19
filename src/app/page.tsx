@@ -9,7 +9,9 @@ import Noise from "@/components/rb/Noise";
 import ThemeToggle from "@/components/ThemeToggle";
 import { LazyReveal, LazySplit } from "@/components/Lazy";
 import TextPressure from "@/components/rb/TextPressure";
+import BuildShowcase from "@/components/BuildShowcase";
 import Chapters from "@/components/Chapters";
+import SmoothScroll from "@/components/SmoothScroll";
 import ShipLine from "@/components/ShipLine";
 import SilverMark from "@/components/SilverMark";
 import { NARRATIVE, about, certificates, contactLine, headline, headlinePhone, heroMeta, person, socials, stack } from "@/data/site";
@@ -66,6 +68,7 @@ export default function HomePage() {
       <Cursor />
       <Swarm />
       <Chapters />
+      <SmoothScroll />
       <Noise fixed opacity={0.025} size={1} fps={0} dust={0} scratches={0} flicker={0} scanlines={0} zIndex={70} />
       <div id="main" suppressHydrationWarning>
         <nav className="nav" aria-label="Sections">
@@ -140,6 +143,8 @@ export default function HomePage() {
 
         <section id="work" aria-label="Selected work" data-build-section data-chapter="2">
           <SectionHead build="Work" title={NARRATIVE.build.title} note={NARRATIVE.build.note} chapter={2} />
+          <BuildShowcase />
+          <p className="bs-index">{NARRATIVE.build.index}</p>
           <WorkList />
         </section>
 
