@@ -222,13 +222,14 @@ export default function Badge() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // three.js only after Enter (the intro gets the main thread to itself) and only on a desktop with a fine pointer:
-    // phones and touch screens keep the HTML card (one WebGL context fewer, and no three.js chunk: about 560 kB before compression)
+    // three.js only after Enter, so the intro gets the main thread to itself (the chunk is about 560 kB before
+    // compression). Phones get it too: the card flips there. Save-Data, reduced motion and a low-memory device
+    // (2 GB or less) keep the HTML card.
     if (!after) return;
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches || window.matchMedia("(max-width: 760px)").matches) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+    if (nav.connection?.saveData) return;
+    if (nav.deviceMemory !== undefined && nav.deviceMemory <= 2) return;
     // crawlers and link previews (the intro skipped for them) keep the HTML card: no three.js for a bot
     if (document.documentElement.getAttribute("data-intro") === "skip") return;
     let alive = true;
