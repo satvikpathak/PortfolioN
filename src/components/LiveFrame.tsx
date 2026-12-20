@@ -1,13 +1,27 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { preconnect } from "react-dom";
 import type { Project } from "@/data/site";
-import { claimLive, releaseLive, useLiveOwner } from "@/components/live-slot";
+import { claimLive, forgetLive, releaseLive, useLiveOwner, useLiveWarm } from "@/components/live-slot";
 
 /** The site is laid out at a desktop width and scaled down to fit, so it looks like the real landing page. */
 const VIEW_W = 1440;
 /** No load event by then: the frame is treated as failed and the recording plays instead. */
 const FRAME_TIMEOUT = 8000;
+/**
+ * After the load event the site may still play its own intro (Crimefloor: a mascot, then the landing; about a second on a fast machine, more on a slow one).
+ * The landing still stays on top until then, so a visitor never watches an intro or a half-drawn scene.
+ */
+const READY_AFTER_LOAD = 2200;
+/**
+ * The site is shrunk with CSS zoom where the browser has it (not a transform): the framed page then renders at the
+ * reduced pixel ratio, so a WebGL scene laid out at 1440 px draws a quarter of the pixels on a phone, not 3x more.
+ */
+// Chromium only (navigator.userAgentData is Chromium's): there the framed page is measured to lay out at 1440 px at
+// the reduced ratio; Firefox lays it out at 1440 px but at the full ratio (no gain), and WebKit (every iPhone) was not
+// checked, so both keep the transform, which behaves the same everywhere.
+const ZOOM = typeof CSS !== "undefined" && CSS.supports("zoom", "0.5") && typeof navigator !== "undefined" && "userAgentData" in navigator;
 /**
  * The framed site gets no camera, microphone, autoplay with sound or other powers: a site with an audio intro stays
  * silent until the visitor presses inside it.
@@ -29,9 +43,10 @@ function visitMode(p: Project): Mode {
 
 /**
  * A project shown live: the real site in a sandboxed iframe, rendered at a desktop width and scaled into the box, over
- * its landing-page still until it has loaded (then a crossfade). Only one live site runs on the page at a time, and
- * only while its host says so: the nearest [data-live-host] element carries data-live while this project is the one on
- * show (on screen, its beat or row open). When the host lets go the iframe is removed, not hidden, which frees it.
+ * its landing-page still until it has loaded and its own intro has played (then a crossfade). Only one live site is on
+ * show at a time, and only while its host says so: the nearest [data-live-host] element carries data-live while this
+ * project is the one on show (on screen, its beat or row open). When the host lets go the frame is kept warm (hidden)
+ * for a while, so returning never reloads the site; after that, or once another frame has been left since, it is removed.
  *
  * The recording is only a fallback: a site that cannot be framed from here, or one that fails to load in time. In a
  * framed card (chrome) the site takes no pointer input until "Click to try it live", so scrolling past it is never
@@ -44,6 +59,7 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
   const viewRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const owner = useLiveOwner();
+  const warm = useLiveWarm();
   const mode = useSyncExternalStore(noop, () => visitMode(p), () => "still" as Mode);
   const touch = useSyncExternalStore(noop, () => window.matchMedia("(hover: none), (pointer: coarse)").matches, () => false);
   const [want, setWant] = useState(false);
@@ -74,14 +90,35 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
     if (want && live) claimLive(id);
     else releaseLive(id);
   }, [want, live, id]);
-  useEffect(() => () => releaseLive(id), [id]);
+  useEffect(
+    () => () => {
+      releaseLive(id);
+      forgetLive(id);
+    },
+    [id],
+  );
+  useEffect(() => {
+    if (failed) forgetLive(id);
+  }, [failed, id]);
   const active = live && want && owner === id;
+  // kept loaded but hidden for a while after it was on show: coming back shows it at once (no reload, no intro)
+  // (also while it still holds the slot: the host lets go a render before the slot hands it on, and dropping the frame
+  // in between would reload it)
+  const kept = live && (warm === id || owner === id);
+
+  // the browser opens the connection to the site early, so its first load is quicker
+  useEffect(() => {
+    if (mode === "live" && p.liveUrl) preconnect(new URL(p.liveUrl).origin);
+  }, [mode, p.liveUrl]);
 
   // fit the desktop-width page into the box
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const ro = new ResizeObserver(() => setBox({ w: view.clientWidth, h: view.clientHeight }));
+    // (a card out of view may measure 0 for a moment: its frame keeps the last real size instead of being dropped)
+    const ro = new ResizeObserver(() => {
+      if (view.clientWidth > 0 && view.clientHeight > 0) setBox({ w: view.clientWidth, h: view.clientHeight });
+    });
     ro.observe(view);
     return () => ro.disconnect();
   }, []);
@@ -126,21 +163,40 @@ export default function LiveFrame({ p, chrome = false, dwell = 0 }: { p: Project
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="lf-poster" src={p.thumb} alt={chrome ? `${p.title}, its landing page` : ""} loading="lazy" decoding="async" />
         {showVideo && <video ref={videoRef} className="lf-video" poster={p.thumb} muted loop playsInline preload="none" aria-hidden="true" tabIndex={-1} />}
-        {active && box.w > 0 && (
-          <Live p={p} url={url} chrome={chrome} touch={touch} box={box} onFail={() => setFailed(true)} />
+        {(active || kept) && box.w > 0 && (
+          <Live p={p} url={url} chrome={chrome} touch={touch} box={box} shown={active} onFail={() => setFailed(true)} />
         )}
       </div>
     </div>
   );
 }
 
-/** The mounted site: fresh each time the frame is active (its load and try-it state start over with it). */
-function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string; chrome: boolean; touch: boolean; box: { w: number; h: number }; onFail: () => void }) {
+/**
+ * The mounted site: loaded once, then shown or kept warm (hidden) by the slot. Its try-it state belongs to one showing:
+ * scrolling away ends it before the frame is hidden.
+ */
+function Live({ p, url, chrome, touch, box, shown, onFail }: { p: Project; url: string; chrome: boolean; touch: boolean; box: { w: number; h: number }; shown: boolean; onFail: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const tryRef = useRef<HTMLButtonElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
   const [loaded, setLoaded] = useState(false);
-  const [play, setPlay] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [rawPlay, setPlay] = useState(false);
+  // try-it-live belongs to one showing: once the frame is hidden (kept warm), coming back needs a new opt-in
+  const [wasShown, setWasShown] = useState(shown);
+  if (wasShown !== shown) {
+    setWasShown(shown);
+    if (!shown) setPlay(false);
+  }
+  const play = rawPlay && shown;
+  // loaded, then a moment for the site's own intro before the landing still gives way
+  const readyTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(readyTimer.current), []);
+  const onLoad = () => {
+    setLoaded(true);
+    window.clearTimeout(readyTimer.current);
+    readyTimer.current = window.setTimeout(() => setReady(true), READY_AFTER_LOAD);
+  };
   // focus follows the switch: into the live site's controls on "try it live", back to that button on Done or Esc (a
   // press elsewhere on the page keeps its own focus)
   const giveBack = useRef(false);
@@ -157,11 +213,12 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
   }, [play]);
 
   // not loaded in time: the recording instead; a slow or refused frame offers the way out
+  // (counted only while on show: a frame left mid-load and kept warm must not fail while nobody is watching it)
   useEffect(() => {
-    if (loaded) return;
+    if (loaded || !shown) return;
     const t = window.setTimeout(onFail, FRAME_TIMEOUT);
     return () => window.clearTimeout(t);
-  }, [loaded, onFail]);
+  }, [loaded, shown, onFail]);
 
   // trying it live: Esc, a press outside the frame, or scrolling the page hands the pointer back to the page
   useEffect(() => {
@@ -186,7 +243,7 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
 
   const scale = box.w / VIEW_W;
   return (
-    <div ref={wrapRef} className={`lf-live${loaded ? " lf-loaded" : ""}${play ? " lf-play" : ""}`} data-lenis-prevent={play || undefined}>
+    <div ref={wrapRef} className={`lf-live${ready && shown ? " lf-loaded" : ""}${shown ? "" : " lf-kept"}${play ? " lf-play" : ""}`} data-lenis-prevent={play || undefined}>
       {play && (
         <button ref={doneRef} type="button" className="lf-done" onClick={() => stopPlay(true)}>
           Done
@@ -202,10 +259,10 @@ function Live({ p, url, chrome, touch, box, onFail }: { p: Project; url: string;
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"
         allow={FRAME_ALLOW}
         referrerPolicy="strict-origin-when-cross-origin"
-        onLoad={() => setLoaded(true)}
-        style={{ width: VIEW_W, height: Math.max(1, Math.round(box.h / scale)), transform: `scale(${scale})` }}
+        onLoad={onLoad}
+        style={{ width: VIEW_W, height: Math.max(1, Math.round(box.h / scale)), ...(ZOOM ? { zoom: scale } : { transform: `scale(${scale})` }) }}
       />
-      {chrome && loaded && !play && (
+      {chrome && ready && shown && !play && (
         <button ref={tryRef} type="button" className="lf-try" onClick={() => setPlay(true)}>
           {touch ? "Tap" : "Click"} to try it live
         </button>

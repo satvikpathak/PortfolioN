@@ -53,7 +53,7 @@ export function useTheme(): Theme {
   return useSyncExternalStore(subscribe, read, () => "light");
 }
 
-type VT = { ready: Promise<void>; skipTransition?: () => void };
+type VT = { ready: Promise<void>; finished: Promise<void>; skipTransition?: () => void };
 type DocVT = Document & { startViewTransition?: (cb: () => void) => VT };
 
 export default function ThemeToggle() {
@@ -78,28 +78,35 @@ export default function ThemeToggle() {
       return apply(next);
     }
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return apply(next);
-    if (d.startViewTransition) {
+    // a live site on screen: a cross-fade, not the wipe (the wipe's snapshot cannot hold another site's frame, which
+    // showed blank for its duration)
+    const framed = [...document.querySelectorAll(".lf-loaded iframe")].some((f) => {
+      const r = f.getBoundingClientRect();
+      return r.bottom > 0 && r.top < innerHeight && r.width > 0;
+    });
+    if (d.startViewTransition && !framed) {
       // a circle of the new theme grows out of the toggle
       const r = e.currentTarget.getBoundingClientRect();
       const x = r.left + r.width / 2;
       const y = r.top + r.height / 2;
       const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+      // the circle is a CSS animation on the new snapshot (globals.css), so it starts at zero with the snapshot itself:
+      // started from script a frame later, the whole new theme showed for a moment first and then the circle wiped
+      // from the old one (a flash, then the wipe)
+      html.style.setProperty("--tt-x", `${x}px`);
+      html.style.setProperty("--tt-y", `${y}px`);
+      html.style.setProperty("--tt-r", `${Math.ceil(R)}px`);
       html.classList.add("theme-vt");
       busy = true;
       const vt = d.startViewTransition(() => apply(target));
       running = vt;
-      vt.ready
-        .then(() =>
-          html.animate(
-            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] },
-            { duration: 620, easing: "cubic-bezier(0.7, 0, 0.2, 1)", pseudoElement: "::view-transition-new(root)" },
-          ).finished,
-        )
+      vt.finished
         .catch(() => {})
         .finally(() => {
           busy = false;
           running = null;
           html.classList.remove("theme-vt");
+          ["--tt-x", "--tt-y", "--tt-r"].forEach((k) => html.style.removeProperty(k));
         });
       return;
     }

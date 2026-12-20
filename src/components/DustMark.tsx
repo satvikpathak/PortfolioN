@@ -1,14 +1,27 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { DustEngine, DustStyle } from "@/lib/dust/engine";
+
+/** The silver, per theme: the same stops as the CSS gradient on .dust-text (globals.css), top to bottom. */
+const SILVER: Record<"light" | "dark", DustStyle> = {
+  light: {
+    stops: [[0, "#1e1e1e"], [0.22, "#9a9a98"], [0.46, "#3c3c3a"], [0.6, "#0e0e0e"], [0.8, "#7c7c7a"], [1, "#2a2a2a"]],
+    grain: [0.24, 0.24, 0.23],
+  },
+  dark: {
+    stops: [[0, "#8a8a8a"], [0.22, "#f4f4f2"], [0.46, "#b8b8b6"], [0.6, "#6c6c6a"], [0.8, "#e2e2e0"], [1, "#9c9c9a"]],
+    grain: [0.86, 0.86, 0.85],
+  },
+};
 
 /**
- * Chapter 04's sign-off: the name across the footer, drawn in dust. The text is in the HTML in solid ink (no-JS,
- * reduced motion, crawlers, print and any WebGL failure get the finished wordmark, in the same place and size). With
- * motion allowed, Northstar's particle intro (src/lib/dust, ported) takes over once the footer comes into view: grains
- * pour in along streams from the footer's edges, settle into the letters and solidify into crisp type. The pointer (or
- * a finger) brushes the grains aside and they spring back. The canvas covers the footer (so the streams have room) and
- * takes no input; it runs only while the footer is on screen and something moves, and sleeps otherwise.
+ * Chapter 04's sign-off: the name across the footer in liquid silver, there from the start. The text is real HTML with
+ * a silver gradient (no-JS, reduced motion, crawlers and any WebGL failure keep it; print gets solid ink). With motion
+ * allowed, Northstar's particle engine (src/lib/dust, ported) draws the same letters in a canvas over the footer, and
+ * only where the pointer or a finger passes do they turn to dust: grains shed from the letters around it, swirl and
+ * flow back, and the silver closes again. The canvas takes no input; it runs only while the footer is on screen and
+ * something moves, and sleeps otherwise. A theme switch repaints it in the same frame.
  */
 export default function DustMark({ text }: { text: string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -27,10 +40,10 @@ export default function DustMark({ text }: { text: string }) {
 
     let alive = true;
     let refused = false; // reduced motion was switched on: the plain wordmark for the rest of the visit
-    let engine: import("@/lib/dust/engine").DustEngine | null = null;
+    let engine: DustEngine | null = null;
     const cleanups: (() => void)[] = [];
 
-    // the canvas covers the footer, placed from the wordmark's own box (it is positioned inside it)
+    // the canvas covers the footer (room for the grains), placed from the wordmark's own box (it sits inside it)
     const place = () => {
       const f = footer.getBoundingClientRect();
       const w = wrap.getBoundingClientRect();
@@ -39,13 +52,15 @@ export default function DustMark({ text }: { text: string }) {
       canvas.style.width = `${f.width}px`;
       canvas.style.height = `${f.height}px`;
     };
-    // the wordmark's ink colour (it follows the theme)
-    // (read from the wrapper: the letters themselves are transparent while the dust draws them)
-    const ink = (): [number, number, number] => {
-      const m = getComputedStyle(wrap).color.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
-      return [m[0] / 255, m[1] / 255, m[2] / 255];
+    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const look = (): DustStyle => {
+      const t = html.dataset.theme;
+      return SILVER[t === "dark" || (t !== "light" && scheme.matches) ? "dark" : "light"];
     };
+    // WebGL failed or its context was lost: the plain wordmark for the rest of the visit (no retry on the next event)
+    let gaveUp = false;
     const off = () => {
+      gaveUp = true;
       engine?.destroy();
       engine = null;
       wrap.classList.remove("dust-live");
@@ -56,51 +71,48 @@ export default function DustMark({ text }: { text: string }) {
       const { createDustEngine } = await import("@/lib/dust/engine");
       // (reduced motion may have been switched on while the fonts or the engine loaded)
       if (!alive || refused || reduce.matches) return;
-      place();
-      try {
-        engine = createDustEngine({ canvas, wordmark: word, intro: true, onLost: off });
-      } catch {
-        return off(); // no WebGL2: the HTML wordmark stays
-      }
-      engine.setColor(ink());
-      wrap.classList.add("dust-live");
 
-      // the intro begins once the wordmark is well in view and built (the swarm may still be drawing it)
+      // the canvas takes over once the agents have built the wordmark (it must not draw over their wireframe)
       const block = wrap.closest("[data-build]");
-      let inView = false;
-      const tryStart = () => {
-        if (inView && html.classList.contains("ready") && !block?.classList.contains("bp-wait")) engine?.start();
-      };
-      const seen = new IntersectionObserver(([e]) => {
-        inView = e.intersectionRatio >= 0.6 || (e.isIntersecting && e.intersectionRect.height >= window.innerHeight * 0.25);
-        tryStart();
-      }, { threshold: [0, 0.25, 0.6, 1] });
-      seen.observe(wrap);
-      const built = new MutationObserver(tryStart);
-      if (block) built.observe(block, { attributes: true, attributeFilter: ["class"] });
-      window.addEventListener("site:ready", tryStart);
-      // on screen at all: run; off screen: nothing runs
       const onScreen = new IntersectionObserver(([e]) => engine?.setVisible(e.isIntersecting));
-      onScreen.observe(footer);
-      const ro = new ResizeObserver(() => {
+      const start = () => {
+        // (reduced motion switched on mid-visit: the observers below may still call this; the plain wordmark stays)
+        if (engine || !alive || refused || gaveUp || reduce.matches || !html.classList.contains("ready") || block?.classList.contains("bp-wait")) return;
+        // the canvas is shown before the engine is made: the engine sizes itself from the canvas's box, which is 0 x 0
+        // while hidden (it then drew into a 1 x 1 canvas and the wordmark vanished); off() hides it again on failure
+        wrap.classList.add("dust-live");
         place();
-        engine?.relayout();
+        try {
+          engine = createDustEngine({ canvas, wordmark: word, intro: false, style: look(), onLost: off });
+        } catch {
+          return off(); // no WebGL2: the HTML wordmark stays
+        }
+        onScreen.observe(footer);
+      };
+      const built = new MutationObserver(start);
+      if (block) built.observe(block, { attributes: true, attributeFilter: ["class"] });
+      window.addEventListener("site:ready", start);
+      start();
+
+      const ro = new ResizeObserver(() => {
+        if (!engine) return;
+        place();
+        engine.relayout();
       });
       ro.observe(footer);
       ro.observe(wrap);
-      const recolor = () => engine?.setColor(ink());
-      const theme = new MutationObserver(recolor);
-      theme.observe(html, { attributes: true, attributeFilter: ["data-theme", "class"] });
-      const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-      scheme.addEventListener("change", recolor);
+      // the theme: repainted inside the same update (the switch's snapshot already has the new silver)
+      const restyle = () => engine?.setStyle(look());
+      const theme = new MutationObserver(restyle);
+      theme.observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+      scheme.addEventListener("change", restyle);
       cleanups.push(() => {
-        seen.disconnect();
         built.disconnect();
         onScreen.disconnect();
         ro.disconnect();
         theme.disconnect();
-        scheme.removeEventListener("change", recolor);
-        window.removeEventListener("site:ready", tryStart);
+        scheme.removeEventListener("change", restyle);
+        window.removeEventListener("site:ready", start);
       });
     };
     boot().catch(off);

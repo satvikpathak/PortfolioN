@@ -1,7 +1,8 @@
 /* Ported from Northstar's landing-page particle engine (Satvik Pathak's own project), for the footer wordmark.
    Changed: coordinates are relative to an origin (the dust canvas), not the viewport; uppercase is applied; and each
    line is drawn at the width the browser gives its text (the canvas font has no percentage font-stretch, so a
-   condensed display face is drawn at its nearest keyword width and scaled to match). */
+   condensed display face is drawn at its nearest keyword width and scaled to match); the letters can be filled with a
+   vertical gradient across the element's box (the silver), like CSS background-clip: text. */
 /**
  * Text -> particle targets.
  *
@@ -55,7 +56,7 @@ const PAD = 4; // CSS px of padding around the text so anti-aliased edges are no
  * Rasterise the visible lines of `el`. Each direct child element is one line (display: block), drawn left-aligned
  * at its own box. Text is drawn white; callers tint it.
  */
-export function rasterizeText(el: HTMLElement, dpr: number, origin: { left: number; top: number } = { left: 0, top: 0 }): TextRaster {
+export function rasterizeText(el: HTMLElement, dpr: number, origin: { left: number; top: number } = { left: 0, top: 0 }, stops?: readonly (readonly [number, string])[]): TextRaster {
   const lines = Array.from(el.children) as HTMLElement[];
   const shift = (r: DOMRect) => new DOMRect(r.left - origin.left, r.top - origin.top, r.width, r.height);
   const rects = lines.map((l) => shift(l.getBoundingClientRect()));
@@ -74,7 +75,11 @@ export function rasterizeText(el: HTMLElement, dpr: number, origin: { left: numb
   if (!ctx) throw new Error("2D canvas unavailable");
 
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = "#fff";
+  if (stops?.length) {
+    const g = ctx.createLinearGradient(0, outer.top - top, 0, outer.bottom - top);
+    for (const [at, c] of stops) g.addColorStop(at, c);
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = "#fff";
   ctx.textBaseline = "alphabetic";
 
   lines.forEach((line, i) => {
