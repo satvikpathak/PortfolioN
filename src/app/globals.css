@@ -58,6 +58,10 @@ html.theme-vt::view-transition-new(root) { animation: tt-wipe 620ms cubic-bezier
 html.theme-vt *, html.theme-vt *::before, html.theme-vt *::after { transition: none !important; }
 html.theme-fade, html.theme-fade * { transition: background-color 0.35s, color 0.35s, border-color 0.35s, fill 0.35s !important; }
 .noise--fixed .noise__grain { opacity: var(--grain) !important; }
+/* the film grain sits under the ID card (its layer is z 30), so no grain is ever drawn over the photo; over the intro
+   it stays on top (the card only arrives after Enter) */
+.noise--fixed { z-index: 29; }
+html[data-intro="show"] .noise--fixed { z-index: 70; }
 
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 56px; }

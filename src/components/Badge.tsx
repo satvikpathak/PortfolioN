@@ -19,6 +19,8 @@ function loadImage(src: string) {
 
 /** The card face texture's height: the name and role stay crisp on a 2x screen at any size the card is shown. */
 const FACE_H = 2048;
+/** The back's height: the photo is 800 px tall, so 1024 holds all of it; more only upscales it and gives the GPU more to minify. */
+const BACK_H = 1024;
 
 /** Gives the main thread back between the steps of drawing the face, so none of them is a long task. */
 const pause = () =>
@@ -107,7 +109,7 @@ async function drawFace(ring: "orange" | "silver") {
 }
 
 /**
- * Draws the back of the card: the photo at its own size (712 x 800, never upscaled) under a plain band that holds the
+ * Draws the back of the card: the photo (632 x 800, so barely scaled at 1024 tall) under a plain band that holds the
  * clip slot, in a canvas with the card's proportions (1.6 : 2.25), and a thin caption over a soft shade at the bottom.
  */
 async function drawBack() {
@@ -115,10 +117,10 @@ async function drawBack() {
   await img.decode?.().catch(() => {});
   await document.fonts.ready;
   await pause();
-  // the same size as the front, so both sides are sampled alike (the photo is scaled once, here, smoothly)
-  const k = FACE_H / H;
+  // the photo is scaled once, here, smoothly, to a size the GPU mipmaps cleanly
+  const k = BACK_H / H;
   const w = Math.round(W * k);
-  const h = FACE_H;
+  const h = BACK_H;
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
