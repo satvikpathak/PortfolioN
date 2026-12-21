@@ -143,7 +143,8 @@ export const projects: Project[] = [
     kind: "Frontend",
     summary: "Crypto dashboard and portfolio manager.",
     tags: ["Next.js", "TypeScript", "Tailwind CSS"],
-    liveUrl: "https://cryptex-qcef09hxg-satvik-pathaks-projects.vercel.app/",
+    // the project's stable production alias (a deployment-hash URL never picks up a redeploy, such as the frame guard)
+    liveUrl: "https://cryptex-satvik-pathaks-projects.vercel.app/",
     image: "/projects/cryptex-landing.jpg",
     thumb: "/projects/thumbs/cryptex-landing.webp",
     frame: true,

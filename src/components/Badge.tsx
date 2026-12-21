@@ -222,9 +222,14 @@ export default function Badge() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // three.js only after Enter, so the intro gets the main thread to itself (the chunk is about 560 kB before
+    // compression). Phones get it too: the card flips there. Save-Data, reduced motion and a low-memory device
+    // (2 GB or less) keep the HTML card.
+    if (!after) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    if (conn?.saveData) return;
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+    if (nav.connection?.saveData) return;
+    if (nav.deviceMemory !== undefined && nav.deviceMemory <= 2) return;
     // crawlers and link previews (the intro skipped for them) keep the HTML card: no three.js for a bot
     if (document.documentElement.getAttribute("data-intro") === "skip") return;
     let alive = true;
@@ -240,7 +245,7 @@ export default function Badge() {
         })
         .catch(() => {});
     };
-    // after first paint, when the main thread is free (the intro is still up, so it is ready by Enter)
+    // when the main thread is free after Enter (the card waits for the first screen to be built anyway)
     const idle = "requestIdleCallback" in window;
     const id = idle ? window.requestIdleCallback(load, { timeout: 2500 }) : window.setTimeout(load, 900);
     return () => {
@@ -248,7 +253,7 @@ export default function Badge() {
       if (idle) window.cancelIdleCallback(id);
       else clearTimeout(id);
     };
-  }, []);
+  }, [after]);
 
   // where the 3D card hangs: from the top of this box, at the HTML card's place and width (read every frame it is shown)
   const place = useCallback(() => {
@@ -272,7 +277,7 @@ export default function Badge() {
     >
       <div ref={cardRef} className="badge-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={badge.image} alt="" width={182} height={182} loading="lazy" decoding="async" />
+        <img src={badge.image} alt="" width={182} height={182} loading="eager" fetchPriority="high" decoding="async" />
         <b>{person.name}</b>
         <i>{person.role.replace("/", " / ")}</i>
         <small>

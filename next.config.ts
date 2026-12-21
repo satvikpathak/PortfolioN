@@ -15,6 +15,8 @@ export default function config(phase: string): NextConfig {
         { source: PAGE_SOURCE, headers: pageHeaders({ csp: !dev }) },
         { source: "/projects/:path*", headers: media },
         { source: "/:file(intro-still.*\\.webp)", headers: media },
+        // the badge photo: on the first screen, fetched early, and the same day-long cache as the other public media
+        { source: "/icon.jpg", headers: media },
         { source: "/:file(.*\\.pdf)", headers: media },
       ];
     },

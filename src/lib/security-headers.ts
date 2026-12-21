@@ -78,6 +78,9 @@ export const BASE_HEADERS: Header[] = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  // no other site may pull these files into its own page (images, video, scripts); top-level visits and link-preview
+  // fetchers are not affected
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
 ];
 
 /**
