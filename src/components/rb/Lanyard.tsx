@@ -1077,13 +1077,9 @@ const Lanyard = ({
       normalMap: grain,
       normalScale: new THREE.Vector2(0.06, 0.06)
     });
-    const backMaterial = new THREE.MeshPhysicalMaterial({
-      map: backTexture,
-      normalMap: grain,
-      normalScale: new THREE.Vector2(0.06, 0.06)
-    });
+    // the photo side: no grain normal map and no foil, so nothing speckles over the face as the card moves
+    const backMaterial = new THREE.MeshPhysicalMaterial({ map: backTexture });
     frontMaterial.onBeforeCompile = injectFoil;
-    backMaterial.onBeforeCompile = injectFoil;
     const edgeMaterial = new THREE.MeshPhysicalMaterial();
     const metalMaterial = new THREE.MeshStandardMaterial({ metalness: 1 });
     const bandMaterial = new THREE.MeshPhysicalMaterial({
@@ -1291,6 +1287,11 @@ const Lanyard = ({
         material.clearcoatRoughness = finish.clearcoatRoughness;
         material.anisotropy = finish.anisotropy;
       });
+      // the photo side keeps a soft sheen, never a mirror: a sharp reflection sliding over a face reads as static
+      backMaterial.roughness = Math.max(finish.roughness, 0.6);
+      backMaterial.clearcoat = finish.clearcoat * 0.3;
+      backMaterial.clearcoatRoughness = Math.max(finish.clearcoatRoughness, 0.45);
+      backMaterial.anisotropy = 0;
       foilUniforms.foilStrength.value = finish.foil;
       foilUniforms.foilAspect.value = layout.height / layout.width;
       edgeMaterial.color.setRGB(card[0] * 0.92, card[1] * 0.92, card[2] * 0.92, THREE.SRGBColorSpace);

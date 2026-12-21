@@ -70,7 +70,7 @@ export default function HomePage() {
       <Swarm />
       <Chapters />
       <SmoothScroll />
-      <Noise fixed opacity={0.025} size={1} fps={0} dust={0} scratches={0} flicker={0} scanlines={0} zIndex={70} />
+      <Noise fixed opacity={0.025} size={1} fps={0} dust={0} scratches={0} flicker={0} scanlines={0} />
       <div id="main" suppressHydrationWarning>
         <nav className="nav" aria-label="Sections">
           <a href="#top" className="me">
